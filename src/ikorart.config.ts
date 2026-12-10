@@ -56,6 +56,52 @@ export const JARDIN = {
   limite: 1000,
 }
 
+/**
+ * Zonas de delivery con su precio en dólares. Si la dirección del cliente no aparece aquí,
+ * la página le ofrece pedir una cotización especial (tiene costo adicional).
+ */
+export const ZONAS: { precio: number; lugares: string[] }[] = [
+  {
+    precio: 2,
+    lugares: [
+      'Av. Universidad hasta Redoma de Guaparo', 'Tazajal', 'Guayabitos', 'El Rincón', 'La Granja',
+      'Las Quintas', 'Paramacay', 'La Begoña', 'Guere', 'Tarapío', 'La Cidra', 'Barrio Unión',
+      'La Campiña', 'Naranjal', 'Cafetal', 'Los Candiles', 'El Retobo', 'Los Caracaros', 'Manantial',
+      'Mañongo', 'Sambil', 'Av. Hispanidad', 'C.C. Río Sil', 'La Querencia',
+    ],
+  },
+  {
+    precio: 3,
+    lugares: [
+      'La Vivienda', 'Malagón', 'Santa Eduviges', 'Fundación Carabobo', 'Universidad', 'Odontología',
+      'La Parada del Burro', 'La Entrada', 'La Coromoto', 'Carialinda', 'Av. Bolívar', 'La Alegría',
+      'Majay', 'La Ceiba', 'Los Sauces', 'Tarbes', 'Las Acacias', 'La Arboleda', 'Kerdell', 'El Viñedo',
+      'La Viña', 'Prebo I y II', 'Parroquia San José', 'Agua Blanca', 'Valle Blanco', 'Valles de Camoruco',
+      'Los Mangos', 'Los Nísperos', 'Los Colorados', 'Av. Rojas Queipo', 'Av. Andrés Eloy', 'El Trigal',
+      'La Trigaleña', 'Las Chimeneas', 'Lomas del Este',
+    ],
+  },
+  {
+    precio: 4,
+    lugares: [
+      'La Entrada después de La Coromoto', 'Lomas del Rocío', 'Peaje de La Entrada', 'El Parral',
+      'El Bosque', 'El Mirador', 'La Manguita', 'Av. Cedeño', 'Centro', 'Av. Lara', 'Palacio de Justicia',
+      'La Candelaria', 'Av. Fernando Figueredo', 'San Blas', 'Michelena', 'Church Chicken',
+      'Lomas de La Hacienda',
+    ],
+  },
+  {
+    precio: 5,
+    lugares: [
+      'Bosqueserino', 'Monte Mayor', 'El Morro', 'Valle de Oro', 'La Esmeralda', 'Fin de Siglo',
+      'Paso Real', 'Los Jarales', 'Big Low', 'Tulipanes', 'Seminario', 'El Remanso', 'La Cumaca',
+      'Pueblo de San Diego', 'Las Morochas', 'Av. Lisandro Alvarado', 'Hospital Central', 'Santa Rosa',
+      'Los Guajiros', 'Av. Aranzazu', 'La Isabelica', 'Bello Monte', 'Zona Industrial',
+      'Paseo Las Industrias', 'Av. Henry Ford',
+    ],
+  },
+]
+
 export const PAGOS: MetodoPago[] = [
   {
     id: 'binance',

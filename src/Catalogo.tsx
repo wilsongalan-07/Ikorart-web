@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { CATEGORIAS, MARCA, PAGOS, RAMOS, SERVICIOS, precio, waLink, type Categoria, type MetodoPago, type Ramo } from './ikorart.config'
+import { CATEGORIAS, MARCA, PAGOS, RAMOS, SERVICIOS, ZONAS, precio, waLink, type Categoria, type MetodoPago, type Ramo } from './ikorart.config'
 import { TasaProvider, aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa } from './tasa'
 import {
   EnBs, FabWhatsApp, Flecha, FotoRamo, INICIO_URL, Pie, abrirWhatsApp, fechaLarga, hoyISO, useLenis, usePrefersReducedMotion,
@@ -162,12 +162,165 @@ function Encargos() {
   )
 }
 
+/* ----------------------------------------------------------------- entrega */
+type Entrega = {
+  modo: 'pickup' | 'delivery'
+  zona: string | null   // zona de la lista
+  precio: number | null // delivery en $ de esa zona
+  cotizar: boolean      // la dirección no aparece: pide cotización especial
+  direccion: string
+}
+const ENTREGA_INICIAL: Entrega = { modo: 'pickup', zona: null, precio: null, cotizar: false, direccion: '' }
+
+/** Líneas del mensaje de WhatsApp según la entrega elegida. */
+function lineasEntrega(e: Entrega): string[] {
+  if (e.modo === 'pickup') return ['Entrega: pick-up (la ubicación me la envían al confirmar la compra).']
+  if (e.cotizar) {
+    return [
+      `Entrega: delivery a una dirección que no aparece en la lista: ${e.direccion.trim() || 'por confirmar'}.`,
+      'Quisiera la cotización especial de delivery para esa dirección (tiene costo adicional).',
+    ]
+  }
+  if (e.zona && e.precio) return [`Entrega: delivery, zona ${e.zona} (delivery ${precio(e.precio)}).`]
+  return ['Entrega: delivery (por confirmar la zona).']
+}
+
+/** Delivery que suma al total en dólares (0 si es pick-up o está por cotizar). */
+const extraEntrega = (e: Entrega) => (e.modo === 'delivery' && !e.cotizar && e.precio ? e.precio : 0)
+
+function Entrega({ value, onChange }: { value: Entrega; onChange: (e: Entrega) => void }) {
+  const [q, setQ] = useState('')
+  const termino = q.trim().toLowerCase()
+  const grupos = ZONAS.map((g) => ({
+    ...g,
+    lugares: g.lugares.filter((l) => !termino || l.toLowerCase().includes(termino)),
+  })).filter((g) => g.lugares.length)
+  const hayZonas = grupos.length > 0
+
+  return (
+    <fieldset className="ik-entrega">
+      <legend className="ik-entrega__leg">Entrega</legend>
+      <div className="ik-tabs ik-tabs--2" role="radiogroup" aria-label="Pick-up o delivery">
+        {([['pickup', 'Pick-up'], ['delivery', 'Delivery']] as const).map(([id, nombre]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={value.modo === id}
+            className="ik-tab"
+            onClick={() => onChange({ ...ENTREGA_INICIAL, modo: id })}
+          >
+            <span className="ik-tab__n">{nombre}</span>
+            <span className="ik-tab__m">{id === 'pickup' ? 'Gratis' : 'Desde $2'}</span>
+          </button>
+        ))}
+      </div>
+
+      {value.modo === 'pickup' && (
+        <p className="ik-entrega__nota">
+          Retiras en nuestro estudio. Te enviamos la ubicación por WhatsApp al terminar la compra.
+        </p>
+      )}
+
+      {value.modo === 'delivery' && (
+        <div className="ik-entrega__del">
+          {value.zona && !value.cotizar && (
+            <p className="ik-entrega__ok">
+              Zona: <strong>{value.zona}</strong> · delivery <strong>{precio(value.precio ?? 0)}</strong>{' '}
+              <button type="button" className="ik-link" onClick={() => onChange({ ...value, zona: null, precio: null })}>Cambiar</button>
+            </p>
+          )}
+
+          <label className="ik-entrega__buscar">
+            <span>Busca tu zona o urbanización</span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ej. Tarapío, Sambil, Naranjal" autoComplete="off" />
+          </label>
+
+          <div className="ik-zonas">
+            {grupos.map((g) => (
+              <div key={g.precio} className="ik-zonas__g">
+                <p className="ik-zonas__p"><strong>Delivery {precio(g.precio)}</strong> <span>· {g.lugares.length} zonas</span></p>
+                <ul className="ik-chips">
+                  {g.lugares.map((l) => {
+                    const activa = value.zona === l && !value.cotizar
+                    return (
+                      <li key={l}>
+                        <button
+                          type="button"
+                          className="ik-chip"
+                          aria-pressed={activa}
+                          onClick={() => onChange({ modo: 'delivery', zona: l, precio: g.precio, cotizar: false, direccion: '' })}
+                        >
+                          {l}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          {!hayZonas && <p className="ik-entrega__vacio">Esa zona no aparece en la lista.</p>}
+
+          {!value.cotizar ? (
+            <button
+              type="button"
+              className="ik-link ik-entrega__cot"
+              onClick={() => onChange({ modo: 'delivery', zona: null, precio: null, cotizar: true, direccion: '' })}
+            >
+              ¿No aparece tu dirección? Pide cotización especial <Flecha dir="e" />
+            </button>
+          ) : (
+            <div className="ik-entrega__dir">
+              <label>
+                <span>Tu dirección</span>
+                <textarea
+                  rows={2}
+                  maxLength={160}
+                  value={value.direccion}
+                  onChange={(e) => onChange({ ...value, direccion: e.target.value })}
+                  placeholder="Urbanización, calle y referencia"
+                />
+              </label>
+              <p className="ik-entrega__nota">
+                Esa dirección tiene un costo adicional. Te confirmamos el precio por WhatsApp.{' '}
+                <button type="button" className="ik-link" onClick={() => onChange(ENTREGA_INICIAL)}>Volver a la lista</button>
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+/** Total del pedido: ramo + delivery (si lo hay) y su equivalente en bolívares. */
+function Total({ base, entrega, metodo }: { base: number | null; entrega: Entrega; metodo?: string }) {
+  const { tasa } = useTasa()
+  if (base == null) return metodo ? <p className="ik-order__method">Pagas con <strong>{metodo}</strong></p> : null
+  const extra = extraEntrega(entrega)
+  const total = base + extra
+  return (
+    <div className="ik-total">
+      {extra > 0 && <p className="ik-total__l">Ramo {precio(base)} + delivery {precio(extra)}</p>}
+      <p className="ik-total__v">
+        <span>Total {metodo && <>· {metodo}</>}</span>
+        <strong>{precio(total)}</strong>
+        {tasa && <em>≈ {formatoBs(aBs(total, tasa))}</em>}
+      </p>
+      {entrega.modo === 'delivery' && entrega.cotizar && <p className="ik-total__l">Más el delivery de tu dirección (por cotizar)</p>}
+      {entrega.modo === 'delivery' && !entrega.cotizar && !entrega.zona && <p className="ik-total__l">Falta elegir la zona de delivery</p>}
+    </div>
+  )
+}
+
 /* ------------------------------------------------------- ficha del ramo */
 function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }) {
   const { tasa } = useTasa()
   const ref = useRef<HTMLDialogElement>(null)
   const [fecha, setFecha] = useState('')
   const [color, setColor] = useState('')
+  const [entrega, setEntrega] = useState<Entrega>(ENTREGA_INICIAL)
   const [shown, setShown] = useState<Ramo | null>(ramo)
 
   useEffect(() => {
@@ -177,6 +330,7 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
       setShown(ramo)
       setFecha('')
       setColor('')
+      setEntrega(ENTREGA_INICIAL)
       if (!d.open) d.showModal()
     } else if (d.open) {
       d.close()
@@ -186,15 +340,17 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
   const pedir = (e: FormEvent) => {
     e.preventDefault()
     if (!shown) return
+    const total = shown.precio + extraEntrega(entrega)
     const lineas = [
       `Hola Ikorart, quiero pedir el ramo *${shown.nombre}* (${precio(shown.precio)}).`,
       shown.descripcion,
-      tasa && `Equivalente: ${formatoBs(aBs(shown.precio, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}).`,
+      ...lineasEntrega(entrega),
+      `Total: ${precio(total)}${tasa ? ` ≈ ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)})` : ''}${entrega.cotizar ? ' + delivery por cotizar' : ''}.`,
       fecha
         ? `¿Tienen disponibilidad para el ${fechaLarga(fecha)}?`
         : '¿Tienen disponibilidad? Quisiera coordinar la fecha de entrega.',
       color.trim() && `Color de preferencia: ${color.trim()}`,
-    ].filter(Boolean)
+    ].filter(Boolean) as string[]
     abrirWhatsApp(lineas.join('\n'))
     onClose()
   }
@@ -232,6 +388,8 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
                 <input value={color} onChange={(e) => setColor(e.target.value)} placeholder="ej. rojo" maxLength={40} />
               </label>
             </div>
+            <Entrega value={entrega} onChange={setEntrega} />
+            <Total base={shown.precio} entrega={entrega} />
             <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide">
               Pedir ahora por WhatsApp <Flecha />
             </button>
@@ -275,6 +433,7 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
   const [arreglo, setArreglo] = useState<string>(RAMOS.find((r) => r.foto)?.nombre ?? RAMOS[0].nombre)
   const [fecha, setFecha] = useState('')
   const [referencia, setReferencia] = useState('')
+  const [entrega, setEntrega] = useState<Entrega>(ENTREGA_INICIAL)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const actual = PAGOS.find((p) => p.id === metodo)!
   const elegido = RAMOS.find((r) => r.nombre === arreglo)
@@ -295,17 +454,20 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
+    const total = elegido ? elegido.precio + extraEntrega(entrega) : null
     const lineas = [
       'Hola Ikorart, quiero confirmar mi pedido.',
       nombre && `Nombre: ${nombre.trim()}`,
       `Arreglo: ${arreglo}${elegido ? ` (${precio(elegido.precio)})` : ''}`,
       fecha && `Fecha de entrega: ${fechaLarga(fecha)}`,
+      ...lineasEntrega(entrega),
       `Método de pago: ${actual.nombre} (${actual.moneda})`,
-      actual.id === 'bolivares' && elegido && tasa &&
-        `Monto en bolívares: ${formatoBs(aBs(elegido.precio, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}: ${formatoTasa(tasa)} por €)`,
+      total != null && `Total: ${precio(total)}${entrega.cotizar ? ' + delivery por cotizar' : ''}`,
+      actual.id === 'bolivares' && total != null && tasa &&
+        `Monto en bolívares: ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}: ${formatoTasa(tasa)} por €)`,
       referencia && `Referencia / comprobante: ${referencia.trim()}`,
       'Adjunto la captura del pago.',
-    ].filter(Boolean)
+    ].filter(Boolean) as string[]
     abrirWhatsApp(lineas.join('\n'))
   }
 
@@ -382,10 +544,8 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
             <span>Referencia del pago <i>(opcional)</i></span>
             <input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="ej. 004512" maxLength={60} />
           </label>
-          <p className="ik-order__method">
-            Pagas con <strong>{actual.nombre}</strong>
-            {elegido && <> · {precio(elegido.precio)}{tasa && <> ≈ {formatoBs(aBs(elegido.precio, tasa))}</>}</>}
-          </p>
+          <Entrega value={entrega} onChange={setEntrega} />
+          <Total base={elegido ? elegido.precio : null} entrega={entrega} metodo={actual.nombre} />
           <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide">
             Enviar comprobante por WhatsApp <Flecha />
           </button>
