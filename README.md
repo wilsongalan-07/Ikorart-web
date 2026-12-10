@@ -9,8 +9,10 @@ Página web de Ikorart, floristería en Valencia, Carabobo (Venezuela).
 
 ## Publicación
 
-Cada cambio que se sube a la rama `main` se compila y se publica solo en GitHub Pages
-(ver `.github/workflows/pages.yml`).
+Página publicada: https://wilsongalan-07.github.io/Ikorart-web/
+
+Cada cambio que se sube a la rama `main` se compila solo y se copia a la rama `gh-pages`,
+que es la que publica GitHub Pages (ver `.github/workflows/pages.yml`).
 
 ## Editar datos
 
