@@ -5,11 +5,11 @@
   "extensions": {
     "colorMeta": {
       "champan": { "role": "primary", "displayName": "Champán", "canonical": "#e6cfa0", "tonalRamp": ["#3b3020", "#5a4a30", "#7d6843", "#a08757", "#c3a879", "#e6cfa0", "#f0e0bf", "#f8f0df"] },
-      "noir-vino": { "role": "neutral", "displayName": "Noir vino", "canonical": "#160408", "tonalRamp": ["#0b0204", "#160408", "#1e060c", "#2a0011", "#360016", "#4d0a26", "#6b1a33", "#7a1838"] },
-      "noir-vino-2": { "role": "neutral", "displayName": "Noir vino 2", "canonical": "#1e060c" },
+      "vino-fondo": { "role": "neutral", "displayName": "Vino de fondo", "canonical": "#2a0011", "tonalRamp": ["#0b0204", "#2a0011", "#1f000c", "#2a0011", "#360016", "#4d0a26", "#6b1a33", "#7a1838"] },
+      "vino-profundo": { "role": "neutral", "displayName": "Vino profundo", "canonical": "#1f000c" },
       "vino-marca": { "role": "neutral", "displayName": "Vino de marca", "canonical": "#360016" },
       "vino-escena": { "role": "neutral", "displayName": "Vino de escena", "canonical": "#2a0011" },
-      "crema": { "role": "neutral", "displayName": "Crema", "canonical": "#f3e6d3", "tonalRamp": ["#3d3832", "#5e574e", "#80776b", "#a29788", "#c4b8a6", "#e0d3bf", "#f3e6d3", "#faf4ea"] },
+      "crema": { "role": "neutral", "displayName": "Crema", "canonical": "#f8e6d2", "tonalRamp": ["#3d3832", "#5e574e", "#80776b", "#a29788", "#c4b8a6", "#e0d3bf", "#f8e6d2", "#faf4ea"] },
       "hoja-whatsapp": { "role": "tertiary", "displayName": "Hoja WhatsApp", "canonical": "#2f8f5b" }
     },
     "typographyMeta": {
@@ -40,7 +40,7 @@
       "refersTo": "button-primary",
       "description": "Acción principal: Ver catálogo, Pedir por WhatsApp.",
       "html": "<a class=\"ds-btn\" href=\"#\">Ver catálogo <svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" style=\"transform:rotate(45deg)\"><path d=\"M4.5 11.5 11.5 4.5M5.5 4.5h6v6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-linecap=\"round\"/></svg></a>",
-      "css": ".ds-btn { display:inline-flex; align-items:center; gap:10px; min-height:48px; padding:0 22px; border:1px solid #f3e6d3; border-radius:2px; background:#f3e6d3; color:#160408; font:500 11.5px/1 'Inter Variable', Inter, system-ui, sans-serif; letter-spacing:0.18em; text-transform:uppercase; text-decoration:none; transition:background-color .35s cubic-bezier(0.16,1,0.3,1), border-color .35s; } .ds-btn:hover { background:#e6cfa0; border-color:#e6cfa0; } .ds-btn:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
+      "css": ".ds-btn { display:inline-flex; align-items:center; gap:10px; min-height:48px; padding:0 22px; border:1px solid #f8e6d2; border-radius:2px; background:#f8e6d2; color:#160408; font:500 11.5px/1 'Inter Variable', Inter, system-ui, sans-serif; letter-spacing:0.18em; text-transform:uppercase; text-decoration:none; transition:background-color .35s cubic-bezier(0.16,1,0.3,1), border-color .35s; } .ds-btn:hover { background:#e6cfa0; border-color:#e6cfa0; } .ds-btn:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
     },
     {
       "name": "Botón fantasma",
@@ -48,7 +48,7 @@
       "refersTo": "button-ghost",
       "description": "Acción secundaria sobre fondo oscuro.",
       "html": "<a class=\"ds-btn-ghost\" href=\"#\">Pedir por WhatsApp</a>",
-      "css": ".ds-btn-ghost { display:inline-flex; align-items:center; min-height:48px; padding:0 22px; border:1px solid rgba(243,230,211,.45); border-radius:2px; background:#160408; color:#f3e6d3; font:500 11.5px/1 'Inter Variable', Inter, system-ui, sans-serif; letter-spacing:0.18em; text-transform:uppercase; text-decoration:none; transition:border-color .35s, background-color .35s; } .ds-btn-ghost:hover { border-color:#f3e6d3; background:rgba(243,230,211,.08); } .ds-btn-ghost:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
+      "css": ".ds-btn-ghost { display:inline-flex; align-items:center; min-height:48px; padding:0 22px; border:1px solid rgba(243,230,211,.45); border-radius:2px; background:#160408; color:#f8e6d2; font:500 11.5px/1 'Inter Variable', Inter, system-ui, sans-serif; letter-spacing:0.18em; text-transform:uppercase; text-decoration:none; transition:border-color .35s, background-color .35s; } .ds-btn-ghost:hover { border-color:#f8e6d2; background:rgba(243,230,211,.08); } .ds-btn-ghost:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
     },
     {
       "name": "Campo de línea",
@@ -56,28 +56,28 @@
       "refersTo": "input-line",
       "description": "Campos del pedido y de la calculadora.",
       "html": "<label class=\"ds-field\"><span>Tu nombre</span><input placeholder=\"ej. Andrea\"></label>",
-      "css": ".ds-field { display:grid; gap:6px; background:#1e060c; padding:16px; } .ds-field span { font:500 10.5px/1.3 'Inter Variable', Inter, sans-serif; letter-spacing:.16em; text-transform:uppercase; color:rgba(243,230,211,.68); } .ds-field input { min-height:48px; border:0; border-bottom:1px solid rgba(243,230,211,.32); background:transparent; color:#f3e6d3; font:400 16px 'Inter Variable', Inter, sans-serif; outline:none; } .ds-field input:focus { border-bottom-color:#e6cfa0; } .ds-field input::placeholder { color:rgba(243,230,211,.4); font-style:italic; }"
+      "css": ".ds-field { display:grid; gap:6px; background:#1e060c; padding:16px; } .ds-field span { font:500 10.5px/1.3 'Inter Variable', Inter, sans-serif; letter-spacing:.16em; text-transform:uppercase; color:rgba(243,230,211,.68); } .ds-field input { min-height:48px; border:0; border-bottom:1px solid rgba(243,230,211,.32); background:transparent; color:#f8e6d2; font:400 16px 'Inter Variable', Inter, sans-serif; outline:none; } .ds-field input:focus { border-bottom-color:#e6cfa0; } .ds-field input::placeholder { color:rgba(243,230,211,.4); font-style:italic; }"
     },
     {
       "name": "Filtro del catálogo",
       "kind": "nav",
       "description": "Filtros por flor y pestañas de pago: serif con subrayado champán en el activo.",
       "html": "<div class=\"ds-filtros\"><button class=\"ds-filtro\" aria-pressed=\"true\">Todos <small>15</small></button><button class=\"ds-filtro\">Rosas <small>6</small></button></div>",
-      "css": ".ds-filtros { display:flex; gap:28px; background:#160408; padding:12px; } .ds-filtro { position:relative; border:0; background:none; padding:10px 0; color:rgba(243,230,211,.68); font:400 26px/1 'Instrument Serif', serif; cursor:pointer; } .ds-filtro small { font:500 10px 'Inter Variable', Inter, sans-serif; color:#e6cfa0; } .ds-filtro::after { content:''; position:absolute; left:0; right:0; bottom:2px; height:1px; background:#e6cfa0; transform:scaleX(0); transform-origin:left; transition:transform .5s cubic-bezier(0.16,1,0.3,1); } .ds-filtro:hover, .ds-filtro[aria-pressed='true'] { color:#f3e6d3; } .ds-filtro[aria-pressed='true']::after { transform:scaleX(1); } .ds-filtro:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
+      "css": ".ds-filtros { display:flex; gap:28px; background:#160408; padding:12px; } .ds-filtro { position:relative; border:0; background:none; padding:10px 0; color:rgba(243,230,211,.68); font:400 26px/1 'Instrument Serif', serif; cursor:pointer; } .ds-filtro small { font:500 10px 'Inter Variable', Inter, sans-serif; color:#e6cfa0; } .ds-filtro::after { content:''; position:absolute; left:0; right:0; bottom:2px; height:1px; background:#e6cfa0; transform:scaleX(0); transform-origin:left; transition:transform .5s cubic-bezier(0.16,1,0.3,1); } .ds-filtro:hover, .ds-filtro[aria-pressed='true'] { color:#f8e6d2; } .ds-filtro[aria-pressed='true']::after { transform:scaleX(1); } .ds-filtro:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
     },
     {
       "name": "Ramo del catálogo",
       "kind": "card",
-      "description": "Ramo sin caja: foto 4:5, nombre y precio, flores y monto en Bs, enlace para pedir.",
+      "description": "Ramo con marco: foto 4:5, nombre y precio, flores y monto en Bs, enlace para pedir.",
       "html": "<article class=\"ds-ramo\"><div class=\"ds-ramo__img\"></div><div class=\"ds-ramo__row\"><h3>Granate</h3><p class=\"ds-ramo__p\">20$</p></div><div class=\"ds-ramo__row ds-ramo__sub\"><p>6 rosas</p><p>5.746,91 Bs</p></div><a class=\"ds-ramo__link\" href=\"#\">Pedir este ramo</a></article>",
-      "css": ".ds-ramo { display:grid; width:280px; background:#160408; padding:12px; color:#f3e6d3; } .ds-ramo__img { aspect-ratio:4/5; background:linear-gradient(160deg,#3a0a18,#1e060c); margin-bottom:20px; } .ds-ramo__row { display:flex; justify-content:space-between; align-items:baseline; } .ds-ramo h3 { margin:0; font:400 32px/1 'Instrument Serif', serif; } .ds-ramo__p { margin:0; font:400 28px/1 'Instrument Serif', serif; color:#e6cfa0; } .ds-ramo__sub { margin:10px 0 18px; padding-bottom:16px; border-bottom:1px solid rgba(243,230,211,.16); } .ds-ramo__sub p { margin:0; font:500 11px 'Inter Variable', Inter, sans-serif; letter-spacing:.16em; text-transform:uppercase; color:rgba(243,230,211,.68); } .ds-ramo__link { justify-self:start; color:#f3e6d3; font:500 11.5px 'Inter Variable', Inter, sans-serif; letter-spacing:.18em; text-transform:uppercase; text-decoration:underline; text-underline-offset:4px; } .ds-ramo__link:hover { color:#e6cfa0; } .ds-ramo__link:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
+      "css": ".ds-ramo { display:grid; width:280px; background:#160408; padding:12px; color:#f8e6d2; } .ds-ramo__img { aspect-ratio:4/5; background:linear-gradient(160deg,#3a0a18,#1e060c); margin-bottom:20px; } .ds-ramo__row { display:flex; justify-content:space-between; align-items:baseline; } .ds-ramo h3 { margin:0; font:400 32px/1 'Instrument Serif', serif; } .ds-ramo__p { margin:0; font:400 28px/1 'Instrument Serif', serif; color:#e6cfa0; } .ds-ramo__sub { margin:10px 0 18px; padding-bottom:16px; border-bottom:1px solid rgba(243,230,211,.16); } .ds-ramo__sub p { margin:0; font:500 11px 'Inter Variable', Inter, sans-serif; letter-spacing:.16em; text-transform:uppercase; color:rgba(243,230,211,.68); } .ds-ramo__link { justify-self:start; color:#f8e6d2; font:500 11.5px 'Inter Variable', Inter, sans-serif; letter-spacing:.18em; text-transform:uppercase; text-decoration:underline; text-underline-offset:4px; } .ds-ramo__link:hover { color:#e6cfa0; } .ds-ramo__link:focus-visible { outline:1px solid #e6cfa0; outline-offset:3px; }"
     }
   ],
   "narrative": {
     "northStar": "Une boutique de nuit",
-    "overview": "Una floristería de barrio parisino vista de noche: vitrina en vino casi negro, papel crema, filetes finos y un solo detalle dorado en champán. Las fotos reales de los ramos son lo que se mira; la interfaz es tipografía, aire y líneas de un píxel. Lo romántico vive en la portada, donde una flor hecha de palabras se convierte en el isotipo de Ikorart, y en el champán de las palabras que siembra cada visitante.",
+    "overview": "Una floristería de barrio parisino vista de noche: vitrina en vino de marca, papel crema, filetes finos y un solo detalle dorado en champán. Las fotos reales de los ramos son lo que se mira; la interfaz es tipografía, aire y líneas de un píxel. Lo romántico vive en la portada, donde una flor hecha de palabras se convierte en el isotipo de Ikorart, y en el champán de las palabras que siembra cada visitante.",
     "keyCharacteristics": [
-      "Tema oscuro siempre: vino casi negro de fondo, crema para el texto, champán como único acento.",
+      "Tema oscuro siempre: vino de marca como fondo, crema para el texto, champán como único acento.",
       "Instrument Serif para la voz; Inter en versalitas espaciadas para rótulos y botones.",
       "Botones rectos y filetes de 1px; sin tarjetas con fondo ni bordes redondeados grandes.",
       "Mucho aire alrededor de fotos grandes en 4:5."
@@ -88,7 +88,7 @@
       { "name": "The Tabular Price Rule", "body": "Montos y tasas con cifras tabulares.", "section": "typography" }
     ],
     "dos": [
-      "Do usar champán (#e6cfa0) como único acento y crema (#f3e6d3) para el texto.",
+      "Do usar champán (#e6cfa0) como único acento y crema (#f8e6d2) para el texto.",
       "Do mostrar siempre el precio en $ y, cuando haya tasa, su equivalente en Bs a tasa euro BCV.",
       "Do dejar que las fotos originales de la dueña ocupen el espacio, en 4:5 y sin marcos.",
       "Do usar flechas SVG de trazo fino, no caracteres ni emojis."
@@ -97,7 +97,7 @@
       "Don't volver al rosa o morado en acentos ni en las palabras sembradas.",
       "Don't usar fondos claros: la dueña eligió el tema oscuro.",
       "Don't poner rótulos pequeños encima de los títulos ni numerar secciones.",
-      "Don't envolver los ramos en tarjetas con fondo, sombra o esquinas redondeadas.",
+      "Don't quitar el marco de los ramos ni poner sombras sobre las fotos.",
       "Don't retocar las fotos para quitar manos u objetos."
     ]
   }

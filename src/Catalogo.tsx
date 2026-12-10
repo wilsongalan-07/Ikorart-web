@@ -113,10 +113,10 @@ function Coleccion({ onPedir }: { onPedir: (r: Ramo) => void }) {
           <li key={r.id} className="ik-card">
             <button type="button" className="ik-card__art" onClick={() => onPedir(r)} aria-label={`Ver ${r.nombre}, ${precio(r.precio)}`}>
               <FotoRamo r={r} eager={i < 3} sizes="(max-width: 560px) 100vw, (max-width: 1080px) 50vw, 33vw" />
+              <span className="ik-card__price">{precio(r.precio)}</span>
             </button>
             <div className="ik-card__row">
               <h2>{r.nombre}</h2>
-              <p className="ik-card__price">{precio(r.precio)}</p>
             </div>
             <div className="ik-card__row ik-card__row--sub">
               <p className="ik-card__k">{r.flores}</p>

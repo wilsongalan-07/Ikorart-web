@@ -2,11 +2,11 @@
 name: Ikorart — Estudio Floral
 description: Floristería de noche parisina en vino profundo y champán, con una flor hecha de palabras.
 colors:
-  noir-vino: "#160408"
-  noir-vino-2: "#1e060c"
+  vino-fondo: "#2a0011"
+  vino-profundo: "#1f000c"
   vino-marca: "#360016"
   vino-escena: "#2a0011"
-  crema: "#f3e6d3"
+  crema: "#f8e6d2"
   champan: "#e6cfa0"
   hoja-whatsapp: "#2f8f5b"
 typography:
@@ -48,14 +48,14 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.crema}"
-    textColor: "{colors.noir-vino}"
+    textColor: "{colors.vino-fondo}"
     typography: "{typography.label}"
     rounded: "{rounded.base}"
     padding: "0 22px"
     height: "48px"
   button-primary-hover:
     backgroundColor: "{colors.champan}"
-    textColor: "{colors.noir-vino}"
+    textColor: "{colors.vino-fondo}"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.crema}"
@@ -64,7 +64,7 @@ components:
     padding: "0 22px"
     height: "48px"
   panel:
-    backgroundColor: "{colors.noir-vino-2}"
+    backgroundColor: "{colors.vino-profundo}"
     textColor: "{colors.crema}"
     rounded: "{rounded.none}"
     padding: "clamp(22px, 2.6vw, 36px)"
@@ -82,7 +82,7 @@ components:
 
 **Creative North Star: "Une boutique de nuit"**
 
-Una floristería de barrio parisino vista de noche: vitrina en vino casi negro, papel crema, filetes finos
+Una floristería de barrio parisino vista de noche: vitrina en vino de marca, papel crema, filetes finos
 y un solo detalle dorado en champán. Las fotos reales de los ramos son lo que se mira; la interfaz es
 tipografía, aire y líneas de un píxel. Lo romántico vive en la portada, donde una flor hecha de palabras
 se convierte en el isotipo de Ikorart, y en el champán de las palabras que siembra cada visitante.
@@ -91,7 +91,7 @@ El catálogo es sobrio y funcional: nombre en serif, precio en champán, equival
 pequeña y un enlace para pedir. Nada de cajas ni sombras alrededor de los ramos.
 
 **Key Characteristics:**
-- Tema oscuro siempre: vino casi negro de fondo, crema para el texto, champán como único acento.
+- Tema oscuro siempre: vino de marca como fondo, crema para el texto, champán como único acento.
 - Instrument Serif para la voz; Inter en versalitas espaciadas para rótulos y botones.
 - Botones rectos y filetes de 1px; sin tarjetas con fondo ni bordes redondeados grandes.
 - Mucho aire alrededor de fotos grandes en 4:5.
@@ -105,11 +105,11 @@ Una noche de vino con un solo destello de champán.
   hover de botones y selección de texto. Es el único acento.
 
 ### Neutral
-- **Noir vino** (#160408): fondo de todas las páginas.
-- **Noir vino 2** (#1e060c): paneles de formulario (pedido, calculadora) y fondo de fotos al cargar.
-- **Vino de escena** (#2a0011) y **vino de marca** (#360016): solo en la escena de la flor de la portada,
+- **Vino de fondo** (#160408): fondo de todas las páginas.
+- **Vino profundo** (#1e060c): paneles de formulario (pedido, calculadora) y fondo de fotos al cargar.
+- **Vino de marca** (#360016) y **vino de escena** (#2a0011): solo en la escena de la flor de la portada,
   con manchas difuminadas en #7a1838, #6b1a33 y #4d0a26.
-- **Crema** (#f3e6d3): texto principal y botón primario. Texto secundario en crema al 68%;
+- **Crema** (#f8e6d2): texto principal y botón primario. Texto secundario en crema al 68%;
   filetes en crema al 16% (normal) y al 32% (campos y botones fantasma).
 - **Hoja WhatsApp** (#2f8f5b): solo el punto del botón flotante de WhatsApp.
 
@@ -141,12 +141,12 @@ espaciadas, da el aire de etiqueta de boutique.
 Contenedor de 1320px con margen lateral clamp(20px, 5vw, 72px) y secciones separadas por
 clamp(80px, 11vw, 160px). Encabezados de sección en dos columnas (título 4–7 partes, texto 5–8 partes)
 que pasan a una columna bajo 900px. Catálogo en 3 columnas, 2 bajo 1080px y 1 bajo 560px.
-En la portada, tres fotos en fila con la del centro desplazada hacia abajo. La cabecera del catálogo es fija
+La portada no muestra ramos: solo el titular y el botón Ver catálogo. La cabecera del catálogo es fija
 (72px, 60px en móvil) con la tasa euro BCV siempre visible; la navegación se oculta bajo 900px.
 
 ## Elevation & Depth
 
-Plano por defecto: la profundidad viene del tono (noir → noir 2) y de filetes de 1px, no de sombras.
+Plano por defecto: la profundidad viene del tono (vino de marca → vino profundo) y de filetes de 1px, no de sombras.
 Solo dos sombras: la ficha del ramo y el botón flotante, ambas difusas y desplazadas hacia abajo.
 
 ### Shadow Vocabulary
@@ -162,15 +162,15 @@ El único círculo es el botón de cerrar la ficha. Las fotos de los ramos siemp
 
 ### Buttons
 - **Shape:** casi rectos (2px), 48px de alto.
-- **Primary:** fondo crema, texto noir, versalitas Inter 11.5px con 0.18em.
+- **Primary:** fondo crema, texto vino de marca, versalitas Inter 11.5px con 0.18em.
 - **Hover / Focus:** el fondo pasa a champán; la flecha SVG se desplaza 3px; foco con contorno champán de 1px.
 - **Ghost:** borde crema al 45%, fondo transparente (en la escena de la flor, con un leve desenfoque).
 - **Enlace de texto:** versalitas con subrayado de 1px que se dibuja al pasar el cursor.
 
 ### Cards / Containers
-- **Ramo:** sin caja. Foto 4:5, fila con nombre (serif) y precio (champán), fila con flores y monto en Bs
+- **Ramo:** con marco de 1px y esquinas de 22px. Foto 4:5 con el precio en píldora crema sobre la foto, fila con nombre (serif), fila con flores y monto en Bs
   separada por un filete, y el enlace "Pedir este ramo".
-- **Panel:** noir 2 con filete de 1px, sin esquinas; para el pedido y la calculadora.
+- **Panel:** vino profundo con filete de 1px, sin esquinas; para el pedido y la calculadora.
 
 ### Inputs / Fields
 - **Style:** solo una línea inferior en crema al 32%, fondo transparente, sin esquinas.
@@ -188,7 +188,7 @@ las sembradas por visitantes en champán (233, 207, 158). El campo "Sembrar" va 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** usar champán (#e6cfa0) como único acento y crema (#f3e6d3) para el texto.
+- **Do** usar champán (#e6cfa0) como único acento y crema (#f8e6d2) para el texto.
 - **Do** mostrar siempre el precio en $ y, cuando haya tasa, su equivalente en Bs a tasa euro BCV.
 - **Do** dejar que las fotos originales de la dueña ocupen el espacio, en 4:5 y sin marcos.
 - **Do** usar flechas SVG de trazo fino, no caracteres ni emojis.
@@ -197,5 +197,5 @@ las sembradas por visitantes en champán (233, 207, 158). El campo "Sembrar" va 
 - **Don't** volver al rosa o morado en acentos ni en las palabras sembradas.
 - **Don't** usar fondos claros: la dueña eligió el tema oscuro.
 - **Don't** poner rótulos pequeños encima de los títulos ni numerar secciones.
-- **Don't** envolver los ramos en tarjetas con fondo, sombra o esquinas redondeadas.
+- **Don't** quitar el marco de los ramos ni poner sombras sobre las fotos.
 - **Don't** retocar las fotos para quitar manos u objetos.
