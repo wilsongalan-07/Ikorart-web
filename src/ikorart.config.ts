@@ -45,6 +45,17 @@ export type MetodoPago = {
   pasos: string[]
 }
 
+/**
+ * Jardín compartido (Supabase). Pega aquí la URL del proyecto y la clave pública "anon"
+ * (Project Settings → API). Vacío = cada visitante ve solo sus propias dedicatorias.
+ * La clave anon es pública por diseño: la seguridad la ponen las reglas de supabase/jardin.sql.
+ */
+export const JARDIN = {
+  url: '',
+  clave: '',
+  limite: 1000,
+}
+
 export const PAGOS: MetodoPago[] = [
   {
     id: 'binance',

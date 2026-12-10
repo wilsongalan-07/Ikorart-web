@@ -3,6 +3,8 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
+import { conectarJardin, jardinCompartido, revisar, sembrar, MAX_LARGO } from './jardin'
+import { CATALOGO_URL, Flecha } from './comun'
 import logoCrema from './assets/logo-crema.png'
 import isotipoCrema from './assets/isotipo-crema.png'
 
@@ -10,28 +12,9 @@ gsap.registerPlugin(ScrollTrigger)
 
 const FONT = '"Instrument Serif", "Times New Roman", serif'
 const MORPH_WORD = 'ikorart'
-const STORE_KEY = 'ikorart:dedicatorias'
-
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
   return t * t * (3 - 2 * t)
-}
-
-function readStored(): string[] {
-  try {
-    const raw = localStorage.getItem(STORE_KEY)
-    const list = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list.filter((s) => typeof s === 'string').slice(-24) : []
-  } catch {
-    return []
-  }
-}
-function writeStored(list: string[]) {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(-24)))
-  } catch {
-    /* almacenamiento no disponible: la dedicatoria vive solo en esta visita */
-  }
 }
 
 export default function IkorartHero({ reduced }: { reduced: boolean }) {
@@ -45,6 +28,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   const [count, setCount] = useState(0)
   const [draft, setDraft] = useState('')
   const [planted, setPlanted] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
 
   /* ------------------------------------------------------------ engine */
   useEffect(() => {
@@ -81,13 +65,18 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     let ro: ResizeObserver | null = null
     let io: IntersectionObserver | null = null
     let inView = true
+    let desconectar = () => {}
     const onVis = () => (document.hidden || !inView ? flower.pause() : flower.play())
 
     ready.then(() => {
       if (disposed) return
       flower.resize(stage.clientWidth, stage.clientHeight)
-      readStored().forEach((m) => flower.plant(m, { x: stage.clientWidth * 0.5, y: stage.clientHeight * 1.1 }))
       setCount(flower.count)
+      // el jardín compartido: las palabras de todos se suman a la misma flor
+      desconectar = conectarJardin(
+        (textos) => { flower.plantMany(textos); setCount(flower.count) },
+        () => { flower.clearPlanted(); setCount(flower.count) },
+      )
       setStatus('ready')
       ro = new ResizeObserver(() => flower.resize(stage.clientWidth, stage.clientHeight))
       ro.observe(stage)
@@ -102,6 +91,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
 
     return () => {
       disposed = true
+      desconectar()
       ro?.disconnect()
       io?.disconnect()
       document.removeEventListener('visibilitychange', onVis)
@@ -176,7 +166,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         .to('.rs-hint', { opacity: 0, duration: 0.05 }, 0)
         .to('.rs-head', { autoAlpha: 0, y: -30, duration: 0.12 }, 0.38)
         .to('.rs-count', { opacity: 0, duration: 0.08 }, 0.5)
-        .fromTo('.rs-outro', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.08 }, 0.88)
+        .fromTo('.rs-outro', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.88)
 
       ScrollTrigger.create({
         trigger: track,
@@ -197,20 +187,24 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   }, [reduced])
 
   /* ---------------------------------------------------------- planting */
-  const onPlant = (e: FormEvent) => {
+  const onPlant = async (e: FormEvent) => {
     e.preventDefault()
-    const text = draft.trim()
+    const text = draft.replace(/\s+/g, ' ').trim()
     const flower = flowerRef.current
     const stage = stageRef.current
     if (!text) { inputRef.current?.focus(); return }
     if (!flower || !stage) return
+    const problema = revisar(text)
+    if (problema) { setAviso(problema); return }
     const ir = inputRef.current?.getBoundingClientRect()
     const sr = stage.getBoundingClientRect()
     flower.plant(text, ir ? { x: ir.left - sr.left + 40, y: ir.top - sr.top } : { x: sr.width / 2, y: sr.height })
-    writeStored([...readStored(), text.slice(0, 40)])
     setCount(flower.count)
-    setPlanted(text.slice(0, 40))
+    setPlanted(text.slice(0, MAX_LARGO))
+    setAviso(null)
     setDraft('')
+    const ok = await sembrar(text)
+    if (!ok) setAviso('Quedó en tu flor, pero no pudimos compartirla ahora.')
   }
 
   useEffect(() => {
@@ -218,6 +212,12 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     const t = setTimeout(() => setPlanted(null), 3200)
     return () => clearTimeout(t)
   }, [planted])
+
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(null), 4200)
+    return () => clearTimeout(t)
+  }, [aviso])
 
   return (
     <section ref={trackRef} className="rs-track" data-status={status} aria-label="Ikorart — una flor hecha de palabras">
@@ -244,11 +244,11 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
             <span className="ln"><span className="li"><em>sientes.</em></span></span>
           </h1>
           <div className="ik-cta">
-            <a className="ik-btn ik-btn--solid" href={waLink('Hola Ikorart, quiero pedir unas flores.')} target="_blank" rel="noopener">
-              Pedir por WhatsApp <span aria-hidden="true">↗</span>
+            <a className="ik-btn ik-btn--solid" href={CATALOGO_URL}>
+              Ver catálogo <Flecha dir="e" />
             </a>
-            <a className="ik-btn" href="#arreglos">
-              Ver arreglos <span aria-hidden="true">↓</span>
+            <a className="ik-btn" href={waLink('Hola Ikorart, quiero pedir unas flores.')} target="_blank" rel="noopener">
+              Pedir por WhatsApp <Flecha />
             </a>
           </div>
         </div>
@@ -260,7 +260,9 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
 
         <div className="rs-outro">
           <p>Cada palabra aquí es algo que alguien quiso decir con flores.</p>
-          <p className="rs-outro__sub">Sigue bajando y elige cómo decirlo tú.</p>
+          <a className="ik-btn ik-btn--solid" href={CATALOGO_URL}>
+            Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
+          </a>
         </div>
 
         <div className="rs-hint" aria-hidden="true">
@@ -270,21 +272,23 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         {status !== 'failed' && (
           <form className="rs-form" onSubmit={onPlant}>
             <label htmlFor="rs-memory" className="rs-form__label">
-              {planted ? <>Sembrada: <em>“{planted}”</em></> : 'Siembra una dedicatoria'}
+              {aviso ? <em>{aviso}</em>
+                : planted ? <>Sembrada: <em>“{planted}”</em></>
+                : jardinCompartido ? 'Siembra una palabra en la flor de todos' : 'Siembra una dedicatoria'}
             </label>
             <div className="rs-form__row">
               <input
                 id="rs-memory"
                 ref={inputRef}
                 value={draft}
-                maxLength={40}
+                maxLength={MAX_LARGO}
                 autoComplete="off"
                 placeholder="ej. te quiero bonito"
                 onChange={(e) => setDraft(e.target.value)}
                 disabled={status !== 'ready'}
               />
               <button type="submit" className={draft.trim() ? 'is-ready' : ''} disabled={status !== 'ready'} aria-label="Sembrar dedicatoria">
-                Sembrar <span aria-hidden="true">✿</span>
+                Sembrar
               </button>
             </div>
           </form>

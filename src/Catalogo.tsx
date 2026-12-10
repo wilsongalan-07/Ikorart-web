@@ -1,72 +1,38 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
-import IkorartHero from './IkorartHero'
-import { CATEGORIAS, MARCA, PAGOS, RAMOS, SERVICIOS, igLink, precio, waLink, type Categoria, type MetodoPago, type Ramo } from './ikorart.config'
+import { CATEGORIAS, MARCA, PAGOS, RAMOS, SERVICIOS, precio, waLink, type Categoria, type MetodoPago, type Ramo } from './ikorart.config'
 import { TasaProvider, aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa } from './tasa'
-import isotipoCrema from './assets/isotipo-crema.png'
+import {
+  EnBs, FabWhatsApp, Flecha, FotoRamo, INICIO_URL, Pie, abrirWhatsApp, fechaLarga, hoyISO, useLenis, usePrefersReducedMotion,
+} from './comun'
 import logoCrema from './assets/logo-crema.png'
 
-gsap.registerPlugin(ScrollTrigger)
-
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return reduced
-}
-
-/** Tiny generated noise tile for the film-grain overlay (no image asset needed). */
-function makeGrain(): string {
-  try {
-    const c = document.createElement('canvas')
-    c.width = c.height = 160
-    const g = c.getContext('2d')!
-    const img = g.createImageData(160, 160)
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.random() > 0.5 ? 255 : 0
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v
-      img.data[i + 3] = Math.random() * 22
-    }
-    g.putImageData(img, 0, 0)
-    return `url(${c.toDataURL('image/png')})`
-  } catch {
-    return 'none'
+/* ------------------------------------------------------------ cabecera */
+function TasaCorta() {
+  const { tasa, cargando } = useTasa()
+  if (tasa) {
+    return (
+      <p className="ik-top__tasa" title={`Tasa euro del BCV del ${fechaTasa(tasa)}`}>
+        <span>Euro BCV</span> <strong>{formatoTasa(tasa)}</strong>
+      </p>
+    )
   }
+  return <p className="ik-top__tasa"><span>{cargando ? 'Consultando tasa…' : 'Tasa por WhatsApp'}</span></p>
 }
 
-const Flecha = ({ c = '↗' }: { c?: string }) => <span aria-hidden="true">{c}</span>
-
-/** Fecha local de hoy en formato yyyy-mm-dd (mínimo para los selectores de fecha). */
-const hoyISO = () => {
-  const d = new Date()
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-}
-const fechaLarga = (iso: string) => iso.split('-').reverse().join('/')
-
-/** Abre WhatsApp en una pestaña nueva; si el navegador la bloquea, navega en la misma. */
-function abrirWhatsApp(texto: string) {
-  const url = waLink(texto)
-  const w = window.open(url, '_blank', 'noopener')
-  if (!w) window.location.href = url
-}
-
-/** Equivalente en bolívares a tasa euro BCV; no muestra nada mientras no haya tasa. */
-function EnBs({ usd, className, conFecha }: { usd: number; className?: string; conFecha?: boolean }) {
-  const { tasa } = useTasa()
-  if (!tasa) return null
+function Cabecera() {
   return (
-    <p className={className}>
-      ≈ {formatoBs(aBs(usd, tasa))}
-      {conFecha && <span> · tasa euro BCV {fechaTasa(tasa)}</span>}
-    </p>
+    <header className="ik-top">
+      <a className="ik-top__logo" href={INICIO_URL} aria-label={`${MARCA.nombre}, inicio`}>
+        <img src={logoCrema} alt={`${MARCA.nombre} — ${MARCA.lema}`} width={1200} height={379} />
+      </a>
+      <nav className="ik-top__nav" aria-label="Secciones">
+        <a href="#coleccion">Colección</a>
+        <a href="#encargos">Encargos</a>
+        <a href="#pagos">Pagos</a>
+        <a href={INICIO_URL}>Inicio</a>
+      </nav>
+      <TasaCorta />
+    </header>
   )
 }
 
@@ -86,16 +52,14 @@ function Calculadora() {
   const valUsd = origen === 'usd' ? usd : tasa && !Number.isNaN(nBs) ? formatoNum(nBs / tasa.valor) : ''
   const valBs = origen === 'bs' ? bs : tasa && !Number.isNaN(nUsd) ? formatoNum(aBs(nUsd, tasa)) : ''
   return (
-    <div className="ik-calc" aria-labelledby="calc-t">
-      <div className="ik-calc__head">
-        <h3 id="calc-t">Calculadora en bolívares</h3>
-        <p className="ik-calc__tasa" aria-live="polite">
-          {tasa ? (
-            <>Tasa euro BCV: <strong>{formatoTasa(tasa)}</strong> · {fechaTasa(tasa)}{tasa.guardada && ' (última guardada)'}</>
-          ) : cargando ? 'Consultando la tasa euro del BCV…' : 'No pudimos consultar la tasa ahora. Te la confirmamos por WhatsApp.'}
-        </p>
-      </div>
-      <div className="ik-calc__row">
+    <div className="ik-calc">
+      <h3 id="calc-t">Calculadora en bolívares</h3>
+      <p className="ik-calc__tasa" aria-live="polite">
+        {tasa ? (
+          <>Tasa euro BCV: <strong>{formatoTasa(tasa)}</strong> · {fechaTasa(tasa)}{tasa.guardada && ' (última guardada)'}</>
+        ) : cargando ? 'Consultando la tasa euro del BCV…' : 'No pudimos consultar la tasa ahora. Te la confirmamos por WhatsApp.'}
+      </p>
+      <div className="ik-calc__row" role="group" aria-labelledby="calc-t">
         <label>
           <span>Dólares ($)</span>
           <input inputMode="decimal" value={valUsd} placeholder="0" disabled={!tasa}
@@ -113,74 +77,87 @@ function Calculadora() {
   )
 }
 
-/** Foto del ramo; sin foto, el isotipo sobre vino con la cantidad de flores. */
-function FotoRamo({ r, className, eager }: { r: Ramo; className?: string; eager?: boolean }) {
-  if (r.foto) {
-    return <img className={className} src={r.foto} alt={r.alt ?? `Ramo ${r.nombre}`} width={800} height={1000} loading={eager ? 'eager' : 'lazy'} decoding="async" />
-  }
-  return (
-    <span className={`ik-ph ik-ph--${r.categoria.toLowerCase()} ${className ?? ''}`} role="img" aria-label={`Ramo ${r.nombre}, ${r.flores}`}>
-      <img src={isotipoCrema} alt="" width={400} height={400} />
-      <span className="ik-ph__n">{r.flores}</span>
-    </span>
-  )
-}
-
-/* ------------------------------------------------------------- arreglos */
-function Arreglos({ onPedir }: { onPedir: (r: Ramo) => void }) {
+/* ------------------------------------------------------------ colección */
+function Coleccion({ onPedir }: { onPedir: (r: Ramo) => void }) {
+  const { tasa } = useTasa()
   const [filtro, setFiltro] = useState<Categoria | 'Todos'>('Todos')
   const lista = filtro === 'Todos' ? RAMOS : RAMOS.filter((r) => r.categoria === filtro)
   return (
-    <section id="arreglos" className="ik-band" aria-labelledby="arreglos-t">
-      <header className="ik-sec-head">
-        <p className="ik-label">Colección</p>
-        <h2 id="arreglos-t">Hechos a mano, <em>para decirlo todo.</em></h2>
-        <p className="ik-lead">
-          Cada ramo se arma a mano con flores frescas y follaje complementario, en el color que
-          prefieras. Elige tu modelo y te confirmamos la disponibilidad por WhatsApp.
-        </p>
-      </header>
+    <section id="coleccion" className="ik-sec" aria-labelledby="coleccion-t">
+      <div className="ik-intro">
+        <h1 id="coleccion-t">El catálogo</h1>
+        <div className="ik-intro__txt">
+          <p>
+            Ramos armados a mano en {MARCA.ciudad}, con flores frescas y follaje complementario, en el color
+            que prefieras. Elige tu modelo y te confirmamos la disponibilidad por WhatsApp.
+          </p>
+          <p className="ik-intro__tasa">
+            {tasa
+              ? <>Precios en dólares, con su equivalente en bolívares a tasa euro BCV del {fechaTasa(tasa)}.</>
+              : <>Precios en dólares. El equivalente en bolívares aparece al cargar la tasa del BCV.</>}
+          </p>
+        </div>
+      </div>
+
       <div className="ik-filtros" role="group" aria-label="Filtrar por flor">
         {(['Todos', ...CATEGORIAS] as const).map((c) => (
           <button key={c} type="button" className="ik-filtro" aria-pressed={filtro === c} onClick={() => setFiltro(c)}>
             {c}
+            <span className="ik-filtro__n">{c === 'Todos' ? RAMOS.length : RAMOS.filter((r) => r.categoria === c).length}</span>
           </button>
         ))}
       </div>
+
       <ul className="ik-cards">
-        {lista.map((r) => (
+        {lista.map((r, i) => (
           <li key={r.id} className="ik-card">
-            <button type="button" className="ik-card__art" onClick={() => onPedir(r)} aria-label={`Ver ${r.nombre}`}>
-              <FotoRamo r={r} />
-              <span className="ik-card__price">{precio(r.precio)}</span>
+            <button type="button" className="ik-card__art" onClick={() => onPedir(r)} aria-label={`Ver ${r.nombre}, ${precio(r.precio)}`}>
+              <FotoRamo r={r} eager={i < 3} sizes="(max-width: 560px) 100vw, (max-width: 1080px) 50vw, 33vw" />
             </button>
-            <p className="ik-card__k">{r.flores}</p>
-            <h3>{r.nombre}</h3>
-            <p>{r.descripcion}</p>
-            <EnBs usd={r.precio} className="ik-card__bs" />
-            <button type="button" className="ik-btn ik-btn--line" onClick={() => onPedir(r)}>
-              Pedir este ramo <Flecha />
+            <div className="ik-card__row">
+              <h2>{r.nombre}</h2>
+              <p className="ik-card__price">{precio(r.precio)}</p>
+            </div>
+            <div className="ik-card__row ik-card__row--sub">
+              <p className="ik-card__k">{r.flores}</p>
+              <EnBs usd={r.precio} className="ik-card__bs" />
+            </div>
+            <button type="button" className="ik-link" onClick={() => onPedir(r)}>
+              Pedir este ramo <Flecha dir="e" />
             </button>
           </li>
         ))}
       </ul>
-      <div className="ik-extra">
-        <p className="ik-note">También armamos, por encargo:</p>
-        <ul className="ik-chips">
-          {SERVICIOS.map((sv) => (
-            <li key={sv}>
-              <a className="ik-btn" href={waLink(`Hola Ikorart, quiero cotizar: ${sv}.`)} target="_blank" rel="noopener">
-                {sv} <Flecha />
-              </a>
-            </li>
-          ))}
-          <li>
-            <a className="ik-btn" href={waLink('Hola Ikorart, quiero un arreglo personalizado.')} target="_blank" rel="noopener">
-              Personalizado <Flecha />
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------ encargos */
+const ENCARGOS: { nombre: string; texto: string }[] = [
+  { nombre: SERVICIOS[0], texto: 'Rosas y flores mixtas en caja, listas para regalar.' },
+  { nombre: SERVICIOS[1], texto: 'Ramos de novia, centros de mesa y flores para el evento.' },
+  { nombre: SERVICIOS[2], texto: 'Cumpleaños, aniversarios, San Valentín y Día de la Madre.' },
+  { nombre: 'Personalizado', texto: 'Cuéntanos la idea, el color y la ocasión, y lo armamos contigo.' },
+]
+
+function Encargos() {
+  return (
+    <section id="encargos" className="ik-sec ik-encargos" aria-labelledby="encargos-t">
+      <div className="ik-encargos__head">
+        <h2 id="encargos-t" className="ik-h2">Por encargo</h2>
+        <p className="ik-lead">Para regalos y fechas que se planean con tiempo. Escríbenos y te enviamos opciones y precio.</p>
+      </div>
+      <ul className="ik-lista">
+        {ENCARGOS.map((e) => (
+          <li key={e.nombre}>
+            <a href={waLink(`Hola Ikorart, quiero cotizar: ${e.nombre}.`)} target="_blank" rel="noopener">
+              <span className="ik-lista__n">{e.nombre}</span>
+              <span className="ik-lista__t">{e.texto}</span>
+              <span className="ik-lista__a">Cotizar <Flecha /></span>
             </a>
           </li>
-        </ul>
-      </div>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -235,12 +212,16 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
         <form className="ik-ficha__in" onSubmit={pedir}>
           <FotoRamo r={shown} className="ik-ficha__img" eager />
           <div className="ik-ficha__body">
-            <button type="button" className="ik-ficha__x" onClick={onClose} aria-label="Cerrar">×</button>
-            <p className="ik-label">{shown.flores}</p>
-            <h3 id="ficha-t">{shown.nombre}</h3>
+            <button type="button" className="ik-ficha__x" onClick={onClose} aria-label="Cerrar">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
+            </button>
+            <h2 id="ficha-t">{shown.nombre}</h2>
+            <p className="ik-ficha__k">{shown.flores}</p>
             <p className="ik-ficha__desc">{shown.descripcion}</p>
-            <p className="ik-ficha__price">{precio(shown.precio)}</p>
-            <EnBs usd={shown.precio} className="ik-ficha__bs" conFecha />
+            <div className="ik-ficha__price">
+              <p>{precio(shown.precio)}</p>
+              <EnBs usd={shown.precio} className="ik-ficha__bs" conFecha />
+            </div>
             <div className="ik-ficha__fields">
               <label>
                 <span>Fecha de entrega <i>(opcional)</i></span>
@@ -329,15 +310,14 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
   }
 
   return (
-    <section id="pagos" className="ik-band ik-band--deep" aria-labelledby="pagos-t">
-      <header className="ik-sec-head">
-        <p className="ik-label">Pagos</p>
-        <h2 id="pagos-t">Paga como <em>prefieras.</em></h2>
+    <section id="pagos" className="ik-sec ik-pagos" aria-labelledby="pagos-t">
+      <div className="ik-pagos__head">
+        <h2 id="pagos-t" className="ik-h2">Formas de pago</h2>
         <p className="ik-lead">
-          Aceptamos Binance Pay, bolívares y Zelle. Confirmamos tu pedido y el monto por WhatsApp, pagas
-          con el método que elijas y nos envías el comprobante.
+          Binance Pay, bolívares o Zelle. Te confirmamos el pedido y el monto por WhatsApp, pagas con el método
+          que elijas y nos envías el comprobante.
         </p>
-      </header>
+      </div>
 
       <div className="ik-pay">
         <div className="ik-pay__methods">
@@ -386,7 +366,7 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
               {CATEGORIAS.map((c) => (
                 <optgroup key={c} label={c}>
                   {RAMOS.filter((r) => r.categoria === c).map((r) => (
-                    <option key={r.id} value={r.nombre}>{r.nombre} · {r.flores} — {precio(r.precio)}</option>
+                    <option key={r.id} value={r.nombre}>{r.nombre} · {r.flores} · {precio(r.precio)}</option>
                   ))}
                 </optgroup>
               ))}
@@ -415,97 +395,40 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
   )
 }
 
-/* -------------------------------------------------------------- cierre */
-function Cierre() {
-  return (
-    <footer className="ik-band ik-close" aria-labelledby="cierre-t">
-      <img className="ik-close__mark" src={isotipoCrema} alt="" aria-hidden="true" />
-      <h2 id="cierre-t">¿A quién le vas a <em>regalar flores</em> hoy?</h2>
-      <div className="ik-cta ik-cta--center">
-        <a className="ik-btn ik-btn--solid" href={waLink('Hola Ikorart, quiero regalar flores.')} target="_blank" rel="noopener">
-          Escríbenos por WhatsApp <Flecha />
-        </a>
-        <a className="ik-btn" href={igLink} target="_blank" rel="noopener">
-          Síguenos en Instagram <Flecha />
-        </a>
-      </div>
-      <div className="ik-foot">
-        <img src={logoCrema} alt={`${MARCA.nombre} — ${MARCA.lema}`} width={1200} height={379} />
-        <ul>
-          <li><span>WhatsApp</span><a href={waLink('Hola Ikorart')} target="_blank" rel="noopener">{MARCA.whatsappVisible}</a></li>
-          <li><span>Instagram</span><a href={igLink} target="_blank" rel="noopener">@{MARCA.instagram}</a></li>
-          <li><span>Estamos en</span>{MARCA.ciudad}, {MARCA.pais}</li>
-        </ul>
-        <p className="ik-foot__c">© {new Date().getFullYear()} {MARCA.nombre} — {MARCA.lema}</p>
-      </div>
-    </footer>
-  )
-}
-
-/* ----------------------------------------------------------------- app */
-export default function App() {
+/* ----------------------------------------------------------------- página */
+export default function Catalogo() {
   const reduced = usePrefersReducedMotion()
-  const [grain] = useState(makeGrain)
-  const [fab, setFab] = useState(false)
+  const lenisRef = useLenis(reduced)
   const [ficha, setFicha] = useState<Ramo | null>(null)
   const [ultimo, setUltimo] = useState<Ramo | null>(null)
-  const lenisRef = useRef<Lenis | null>(null)
+  const [fab, setFab] = useState(false)
   const abrirFicha = (r: Ramo) => { setFicha(r); setUltimo(r) }
-
-  useEffect(() => {
-    if (reduced) return
-    const lenis = new Lenis({ lerp: 0.085, anchors: true })
-    lenisRef.current = lenis
-    lenis.on('scroll', ScrollTrigger.update)
-    const tick = (t: number) => lenis.raf(t * 1000)
-    gsap.ticker.add(tick)
-    gsap.ticker.lagSmoothing(0)
-    return () => {
-      gsap.ticker.remove(tick)
-      lenis.destroy()
-      lenisRef.current = null
-    }
-  }, [reduced])
 
   // la página no se desplaza detrás de la ficha abierta
   useEffect(() => {
     const l = lenisRef.current
     if (ficha) l?.stop()
     else l?.start()
-  }, [ficha])
+  }, [ficha, lenisRef])
 
-  // floating WhatsApp button appears once the hero story is behind you
   useEffect(() => {
-    const target = document.getElementById('arreglos')
-    if (!target) return
-    const fabObserver = new IntersectionObserver(
-      ([e]) => setFab(e.isIntersecting || e.boundingClientRect.top < 0),
-      { rootMargin: '0px 0px -40% 0px' },
-    )
-    fabObserver.observe(target)
-    return () => fabObserver.disconnect()
+    const onScroll = () => setFab(window.scrollY > 480)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   return (
     <TasaProvider>
-    <main className="rs-root" style={{ ['--rs-grain' as string]: grain }}>
-      <IkorartHero reduced={reduced} />
-      <Arreglos onPedir={abrirFicha} />
-      <Pagos ramo={ultimo} />
-      <Cierre />
-      <a
-        className={`ik-fab${fab ? ' is-on' : ''}`}
-        href={waLink('Hola Ikorart, quiero pedir unas flores.')}
-        target="_blank"
-        rel="noopener"
-        aria-hidden={!fab}
-        tabIndex={fab ? 0 : -1}
-      >
-        <span className="ik-fab__dot" aria-hidden="true" />
-        WhatsApp
-      </a>
+      <Cabecera />
+      <main className="ik-page">
+        <Coleccion onPedir={abrirFicha} />
+        <Encargos />
+        <Pagos ramo={ultimo} />
+      </main>
+      <Pie pagina="catalogo" />
+      <FabWhatsApp visible={fab} />
       <FichaRamo ramo={ficha} onClose={() => setFicha(null)} />
-    </main>
     </TasaProvider>
   )
 }

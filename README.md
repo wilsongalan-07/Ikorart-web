@@ -2,10 +2,14 @@
 
 Página web de Ikorart, floristería en Valencia, Carabobo (Venezuela).
 
-- Portada con la flor de palabras y dedicatorias ("Sembrar").
-- Colección de 15 ramos, de menor a mayor precio, con ficha de pedido por WhatsApp.
-- Pagos: Binance Pay, bolívares (Pago Móvil) y Zelle.
-- Calculadora en bolívares a tasa euro del BCV (consultada automáticamente).
+Dos páginas:
+
+- `index.html` — inicio: la flor de palabras, el botón **Ver catálogo**, redes y contacto.
+  Las palabras sembradas se ven en champán y, con Supabase activado, se suman a una flor
+  compartida por todos los visitantes que se reinicia al llegar a 1000 (ver `supabase/LEEME.md`).
+- `catalogo.html` — catálogo de 15 ramos (de menor a mayor precio) con su equivalente en
+  bolívares a tasa euro del BCV, encargos, formas de pago (Binance Pay, bolívares, Zelle),
+  calculadora y formulario de pedido por WhatsApp.
 
 ## Publicación
 

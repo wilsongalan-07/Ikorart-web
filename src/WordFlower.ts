@@ -121,7 +121,7 @@ export class WordFlower {
   private needsDraw = true
   state: FlowerState = { bloom: 0.5, scatter: 0, morph: 0 }
   color = '248, 230, 210'
-  accent = '242, 179, 194'
+  accent = '233, 207, 158' // champán: las palabras sembradas
 
   constructor(private canvas: HTMLCanvasElement, opts: { word: string; font: string }) {
     const ctx = canvas.getContext('2d')
@@ -228,17 +228,47 @@ export class WordFlower {
 
   /** Plant a user memory into a random petal; it flies in from (x, y). */
   plant(text: string, from: Vec) {
-    const clean = text.trim().slice(0, 40)
-    if (!clean) return
-    const r = Math.random()
-    const p = this.add({ kind: 'petal', petal: Math.floor(r * PETALS), u: 0.3 + Math.random() * 0.6, v: Math.random() * 1.6 - 0.8, bud: false }, clean, 14, true)
+    const p = this.plantOne(text, 14)
+    if (!p) return
     p.x = from.x
     p.y = from.y
-    p.delay = 0
     p.alpha = 1
     p.vy = -8
     this.computeMorphTargets()
     this.needsDraw = true
+  }
+
+  /** Plant many words at once (the shared garden): they rise softly from below the flower. */
+  plantMany(texts: string[]) {
+    let any = false
+    for (const t of texts) {
+      const p = this.plantOne(t, 11.5)
+      if (!p) continue
+      any = true
+      p.x = p.fx + (Math.random() - 0.5) * 40
+      p.y = this.H + 20 + Math.random() * 60
+      p.delay = Math.random() * 0.8
+    }
+    if (any) {
+      this.computeMorphTargets()
+      this.needsDraw = true
+    }
+  }
+
+  /** Remove every planted word (the shared garden restarted). */
+  clearPlanted() {
+    this.particles = this.particles.filter((p) => !p.user)
+    this.computeMorphTargets()
+    this.needsDraw = true
+  }
+
+  private plantOne(text: string, size: number) {
+    const clean = text.trim().slice(0, 40)
+    if (!clean) return null
+    const r = Math.random()
+    const p = this.add({ kind: 'petal', petal: Math.floor(r * PETALS), u: 0.3 + Math.random() * 0.6, v: Math.random() * 1.6 - 0.8, bud: false }, clean, size, true)
+    p.delay = 0
+    return p
   }
 
   /* ------------------------------------------------------------- targets */
