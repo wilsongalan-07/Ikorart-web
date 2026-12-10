@@ -11,8 +11,9 @@ Página web de Ikorart, floristería en Valencia, Carabobo (Venezuela).
 
 Página publicada: https://wilsongalan-07.github.io/Ikorart-web/
 
-Cada cambio que se sube a la rama `main` se compila solo y se copia a la rama `gh-pages`,
-que es la que publica GitHub Pages (ver `.github/workflows/pages.yml`).
+Para que cada cambio en `main` se publique solo, en Settings → Pages → Source debe estar
+seleccionado **GitHub Actions** (ver `.github/workflows/pages.yml`). La rama `gh-pages`
+contiene una copia compilada que se usa si Source está en "Deploy from a branch".
 
 ## Editar datos
 
