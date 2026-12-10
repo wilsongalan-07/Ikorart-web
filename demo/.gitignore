@@ -1,0 +1,5 @@
+raw/
+*.mp4
+*.wav
+run*.json
+segs.txt
