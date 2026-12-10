@@ -774,6 +774,46 @@ input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.85) sep
   .ik-calc__eq { display: none; }
 }
 
+/* ---------------------------------------------------- ajuste móvil */
+/* Ningún bloque puede ser más ancho que la pantalla: los hijos de las rejillas pueden encogerse. */
+.ik-sec, .ik-pay, .ik-pay__methods, .ik-order, .ik-calc, .ik-panel, .ik-cards, .ik-card,
+.ik-lista, .ik-lista a, .ik-foot__in, .ik-foot__cols, .ik-casa { min-width: 0; max-width: 100%; }
+.ik-order > *, .ik-calc > *, .ik-order label, .ik-calc label { min-width: 0; max-width: 100%; }
+.ik-order input, .ik-order select, .ik-calc input, .ik-ficha__fields input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .ik-sec { padding-left: 20px; padding-right: 20px; }
+  .ik-h2 { font-size: clamp(36px, 10vw, 48px); }
+  .ik-sec-head, .ik-intro, .ik-pagos__head { gap: 16px; }
+  .ik-btn, .ik-link { white-space: normal; text-align: center; line-height: 1.35; }
+  .ik-btn { min-height: 48px; padding: 12px 18px; }
+  .ik-btn--wide { width: 100%; justify-content: center; }
+  .ik-cta { width: 100%; }
+  .ik-cta .ik-btn { flex: 1 1 100%; }
+  .ik-order, .ik-calc { padding: 22px 18px; }
+  .ik-order__method { overflow-wrap: anywhere; }
+  .ik-panel__res { font-size: 20px; }
+  .ik-tab__n { font-size: 22px; }
+  .ik-filtros { gap: 4px 18px; }
+  .ik-top { gap: 12px; }
+  .ik-top__tasa { font-size: 10px; letter-spacing: 0.12em; }
+  .ik-ficha__body { padding: 24px 20px 28px; }
+  .ik-ficha h2 { font-size: 46px; }
+  .ik-ficha__price > p:first-child { font-size: 36px; }
+  .ik-foot { padding-left: 20px; padding-right: 20px; }
+  .ik-foot__cols dd { font-size: 17px; overflow-wrap: anywhere; }
+  .ik-fab { right: 16px; bottom: 16px; }
+}
+@media (max-width: 380px) {
+  .ik-top__logo img { height: 24px; }
+  .ik-top__nav { display: none; }
+  .ik-calc__row { grid-template-columns: minmax(0, 1fr); }
+  .ik-dato dd { flex-wrap: wrap; }
+  .ik-dato__v { overflow-wrap: anywhere; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rs-blob, .rs-grain, .rs-hint__in, .rs-form button { animation: none; }
   .rs-canvas, .ik-fab, .ik-card__art img, .ik-ico { transition: none; }
