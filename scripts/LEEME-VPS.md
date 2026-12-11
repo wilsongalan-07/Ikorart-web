@@ -171,9 +171,9 @@ Cómo evita parecer un robot:
   ninguna petición.
 - Solo responde a quien le escribe, en chats de una persona (nunca grupos, estados ni canales). Nunca
   inicia conversaciones ni envía nada masivo.
-- Espera a que el cliente termine de escribir (12 a 30 s en WhatsApp), junta sus mensajes y responde una
-  vez: marca como leído, espera unos segundos, aparece «escribiendo…» un rato acorde al largo y envía.
-- Deja al menos 25 s (WhatsApp) o 45 s (Instagram) entre respuestas, con un máximo de 20 y 12 por hora.
+- Espera a que el cliente termine de escribir (2 a 4 s en WhatsApp), junta sus mensajes y responde una
+  vez (unos 5 a 9 s en total en WhatsApp): marca como leído, espera unos segundos, aparece «escribiendo…» un rato acorde al largo y envía.
+- Deja al menos 8 s (WhatsApp) o 45 s (Instagram) entre respuestas, con un máximo de 30 y 12 por hora.
 - Instagram se revisa cada 2 a 5 minutos (al azar), solo chats sin leer y solicitudes de mensaje.
 - No contesta mensajes viejos (de antes del horario) ni más de 8 veces al mismo cliente en 12 horas.
 - Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.

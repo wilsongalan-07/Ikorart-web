@@ -7,8 +7,8 @@
 // como robots, así que este conector va despacio a propósito:
 //   · Solo responde a quien le escribe, en chats privados (nunca grupos, estados ni canales) y nunca inicia.
 //   · Solo dentro del horario del panel. Fuera de él no lee, no marca como leído y no escribe nada.
-//   · Espera a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» un tiempo
-//     acorde al largo del mensaje y deja al menos 25 s entre respuestas (máximo 20 por hora en total).
+//   · Espera 2-4 s a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» 1-3 s
+//     y deja al menos 8 s entre respuestas (máximo 30 por hora en total): responde en unos 5-9 s.
 //   · No aparece «en línea» al conectarse (el teléfono sigue recibiendo notificaciones).
 //   · Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
 //
@@ -30,10 +30,10 @@ const C = {
   nucleo: (E.NUCLEO_URL || `http://127.0.0.1:${E.PUERTO || 8787}`).replace(/\/+$/, ''),
   clave: E.BOT_CLAVE || '',
   sesion: E.WA_SESION || '/var/lib/ikorart-bot/whatsapp',
-  esperaMin: Number(E.WA_ESPERA_MIN_S || 12) * 1000,   // silencio del cliente antes de contestar
-  esperaMax: Number(E.WA_ESPERA_MAX_S || 30) * 1000,
-  separacion: Number(E.WA_SEPARACION_S || 25) * 1000,  // mínimo entre dos respuestas del bot
-  maxHora: Number(E.WA_MAX_HORA || 20),                // respuestas del bot por hora, en total
+  esperaMin: Number(E.WA_ESPERA_MIN_S || 2) * 1000,    // silencio del cliente antes de contestar
+  esperaMax: Number(E.WA_ESPERA_MAX_S || 4) * 1000,
+  separacion: Number(E.WA_SEPARACION_S || 8) * 1000,   // mínimo entre dos respuestas del bot
+  maxHora: Number(E.WA_MAX_HORA || 30),                // respuestas del bot por hora, en total
   edadMax: Number(E.WA_EDAD_MAX_MIN || 30) * 60000,    // no contesta mensajes más viejos que esto
   pausaHumano: Number(E.PAUSA_HUMANO_H || 12) * 3600e3,
 }
@@ -148,9 +148,9 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     const espera = ultimoEnvio + azar(C.separacion, C.separacion * 1.6) - Date.now()
     if (espera > 0) await dormir(espera)
     await sock.readMessages(lote.map((x) => x.key)).catch(() => {})
-    await dormir(azar(2000, 6000))
+    await dormir(azar(800, 1500))
     await sock.sendPresenceUpdate('composing', jid).catch(() => {})
-    await dormir(Math.min(14000, Math.max(3500, r.texto.length * 55)) + azar(0, 2500))
+    await dormir(Math.min(3000, Math.max(1200, r.texto.length * 12)) + azar(0, 600))
     await sock.sendPresenceUpdate('paused', jid).catch(() => {})
     const enviado = await sock.sendMessage(jid, { text: r.texto })
     if (enviado?.key?.id) enviadosBot.add(enviado.key.id)
