@@ -16,6 +16,13 @@ export async function pedirToken(body: Record<string, string>, tipo: 'password' 
   if (!r.ok) throw new Error(j.error_description || j.msg || 'No se pudo iniciar sesión.')
   return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in ?? 3600) * 1000, email: j.user?.email ?? '' }
 }
+/** Pregunta a la base de datos si esta sesión es la del administrador (función es_admin de metricas.sql). */
+export async function esAdmin(token: string): Promise<boolean> {
+  const r = await fetch(`${API}/rest/v1/rpc/es_admin`, { method: 'POST', headers: { ...base, Authorization: `Bearer ${token}` }, body: '{}' }).catch(() => null)
+  if (!r?.ok) return false
+  return (await r.json().catch(() => false)) === true
+}
+export const NO_ADMIN = 'Esta cuenta no es de administrador. Si eres cliente, entra en «Mi cuenta» desde la página.'
 export const leerSesion = (): Sesion | null => {
   try { return JSON.parse(sessionStorage.getItem(SES_KEY) || 'null') } catch { return null }
 }

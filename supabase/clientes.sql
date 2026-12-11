@@ -3,6 +3,9 @@
 -- Necesita la función es_admin() de metricas.sql (el primer usuario creado es el administrador).
 -- No toca el jardín, las métricas ni el catálogo. En las reseñas: desde ahora solo las dejan clientes con sesión iniciada.
 
+-- El panel pregunta a la base de datos si quien entra es el administrador.
+grant execute on function public.es_admin() to anon, authenticated;
+
 -- ============================================================ ajustes
 create table if not exists public.ajustes (
   clave text primary key,

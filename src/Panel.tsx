@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { precio } from './ikorart.config'
-import { API, TZ, base, crearPedir, guardarSesion, leerSesion, pedirToken, type Sesion } from './panel-api'
+import { API, NO_ADMIN, TZ, base, crearPedir, esAdmin, guardarSesion, leerSesion, pedirToken, type Sesion } from './panel-api'
 import { PanelCatalogo } from './PanelCatalogo'
 import { PanelResenas } from './PanelResenas'
 import { PanelJardin } from './PanelJardin'
@@ -184,17 +184,23 @@ function Cifra({ k, v, nota }: { k: string; v: string; nota?: string }) {
 }
 
 /* ------------------------------------------------------------------ vistas */
-function Entrar({ onOk }: { onOk: (s: Sesion) => void }) {
+function Entrar({ onOk, aviso = '' }: { onOk: (s: Sesion) => void; aviso?: string }) {
   const [email, setEmail] = useState('')
   const [clave, setClave] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(aviso)
   const [cargando, setCargando] = useState(false)
   const entrar = async (e: FormEvent) => {
     e.preventDefault()
     setCargando(true)
     setError('')
     try {
-      onOk(await pedirToken({ email: email.trim(), password: clave }, 'password'))
+      const s = await pedirToken({ email: email.trim(), password: clave }, 'password')
+      // solo el administrador pasa: una cuenta de cliente se cierra al momento
+      if (!(await esAdmin(s.access_token))) {
+        fetch(`${API}/auth/v1/logout`, { method: 'POST', headers: { ...base, Authorization: `Bearer ${s.access_token}` } }).catch(() => {})
+        throw new Error(NO_ADMIN)
+      }
+      onOk(s)
     } catch (err) {
       setError(/Invalid login/i.test(String(err)) ? 'Correo o contraseña incorrectos.' : String((err as Error).message || err))
     } finally {
@@ -440,6 +446,25 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
 
 export default function Panel() {
   const [sesion, setSesion] = useState<Sesion | null>(leerSesion)
+  const [aviso, setAviso] = useState('')
+  // una sesión guardada de antes también se comprueba: si no es del administrador, se cierra
+  const [revisada, setRevisada] = useState(() => !leerSesion())
+  useEffect(() => {
+    if (revisada || !sesion) return
+    ;(async () => {
+      let s: Sesion | null = sesion
+      if (s.expires_at - Date.now() < 60_000) {
+        s = await pedirToken({ refresh_token: s.refresh_token }, 'refresh_token').catch(() => null)
+        if (s) { s.email = s.email || sesion.email; guardarSesion(s); setSesion(s) }
+      }
+      if (!s || !(await esAdmin(s.access_token))) {
+        guardarSesion(null)
+        setSesion(null)
+        if (s) setAviso(NO_ADMIN)
+      }
+      setRevisada(true)
+    })()
+  }, [revisada, sesion])
 
   const entrar = (s: Sesion) => {
     guardarSesion(s)
@@ -466,5 +491,6 @@ export default function Panel() {
   }, [])
 
   if (!API || !base.apikey) return <p className="pn-vacio">Falta configurar Supabase en ikorart.config.ts.</p>
-  return sesion ? <Tablero sesion={sesion} onSalir={salir} renovar={renovar} /> : <Entrar onOk={entrar} />
+  if (sesion && !revisada) return <p className="pn-vacio">Comprobando acceso…</p>
+  return sesion ? <Tablero sesion={sesion} onSalir={salir} renovar={renovar} /> : <Entrar onOk={entrar} aviso={aviso} />
 }
