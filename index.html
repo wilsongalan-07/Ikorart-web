@@ -28,6 +28,25 @@
       {"@context":"https://schema.org","@type":"Florist","name":"Ikorart — Estudio Floral","url":"https://wilsongalan-07.github.io/Ikorart-web/","image":"https://wilsongalan-07.github.io/Ikorart-web/og-ikorart.jpg","telephone":"+584226435674","priceRange":"$5 - $110","address":{"@type":"PostalAddress","addressLocality":"Valencia","addressRegion":"Carabobo","addressCountry":"VE"},"openingHours":"09:30-18:00","sameAs":["https://instagram.com/ikorart"]}
     </script>
     <title>Ikorart — Estudio Floral</title>
+    <style>
+      /* transición entre páginas: va aquí para que el navegador la lea antes del primer dibujo */
+      @view-transition { navigation: auto; }
+      ::view-transition-old(root) { animation: ik-vt-out 0.22s cubic-bezier(0.4, 0, 1, 1) both; }
+      ::view-transition-new(root) { animation: ik-vt-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both; }
+      @keyframes ik-vt-out { to { opacity: 0; transform: scale(0.985); filter: blur(4px); } }
+      @keyframes ik-vt-in { from { opacity: 0; transform: translateY(22px); filter: blur(6px); } }
+      @media (max-width: 700px) {
+        @keyframes ik-vt-out { to { opacity: 0; transform: scale(0.99); } }
+        @keyframes ik-vt-in { from { opacity: 0; transform: translateY(16px); } }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root) { animation: ik-vt-fade-out 0.15s ease both; }
+        ::view-transition-new(root) { animation: ik-vt-fade-in 0.2s ease both; }
+      }
+      @keyframes ik-vt-fade-out { to { opacity: 0; } }
+      @keyframes ik-vt-fade-in { from { opacity: 0; } }
+      html { background: #2a0011; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

@@ -969,3 +969,53 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-escena { opacity: 1; transform: none; transition: none; }
   .ik-faq__mas, .ik-ig__tile img { transition: none; }
 }
+
+/* =============================================================== movimiento
+   Momento principal: el cambio de página. La página que se va se apaga con un leve desenfoque
+   y la nueva sube y se enfoca (View Transitions entre documentos; sin librerías).
+   Lo demás es continuidad corta: entra con desaceleración, sale más rápido. */
+/* la transición entre páginas (@view-transition y sus keyframes) vive en el <head> de cada página */
+
+/* navegadores sin View Transitions: un fundido corto al llegar */
+@supports not (view-transition-name: none) {
+  body { animation: ik-llegar 0.4s var(--ik-ease) both; }
+}
+@keyframes ik-llegar { from { opacity: 0; } }
+
+/* ficha del ramo: salida corta hacia abajo, el fondo se apaga a la vez */
+.ik-ficha.is-closing { animation: ik-ficha-out 0.24s cubic-bezier(0.4, 0, 1, 1) both; }
+.ik-ficha.is-closing::backdrop { animation: ik-fade-out 0.24s ease both; }
+@keyframes ik-ficha-out { to { opacity: 0; transform: translateY(12px) scale(0.985); } }
+@keyframes ik-fade-out { to { opacity: 0; } }
+
+/* contenido que cambia en su sitio (pestañas de pago, pick-up/delivery) */
+.ik-cambio { animation: ik-cambio 0.32s var(--ik-ease) both; }
+@keyframes ik-cambio { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } }
+
+/* ramos al filtrar: cascada breve, máximo 8 pasos de 35 ms */
+.ik-cascada > li { animation: ik-cambio 0.5s var(--ik-ease) both; }
+.ik-cascada > li:nth-child(2) { animation-delay: 35ms; }
+.ik-cascada > li:nth-child(3) { animation-delay: 70ms; }
+.ik-cascada > li:nth-child(4) { animation-delay: 105ms; }
+.ik-cascada > li:nth-child(5) { animation-delay: 140ms; }
+.ik-cascada > li:nth-child(6) { animation-delay: 175ms; }
+.ik-cascada > li:nth-child(7) { animation-delay: 210ms; }
+.ik-cascada > li:nth-child(n + 8) { animation-delay: 245ms; }
+
+/* preguntas: el panel se despliega (donde el navegador lo permite) y la respuesta se enfoca */
+.ik-faq__list { interpolate-size: allow-keywords; }
+.ik-faq__item::details-content {
+  block-size: 0; overflow: clip;
+  transition: block-size 0.42s var(--ik-ease), content-visibility 0.42s allow-discrete;
+}
+.ik-faq__item[open]::details-content { block-size: auto; }
+.ik-faq__item[open] p { animation: ik-cambio 0.4s var(--ik-ease) 0.05s both; }
+
+/* tarjeta de dedicatoria y botón copiar: confirmación breve */
+.ik-copy:active { transform: scale(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ik-ficha.is-closing, .ik-ficha.is-closing::backdrop { animation: none; }
+  .ik-cambio, .ik-cascada > li, .ik-faq__item[open] p { animation: ik-llegar 0.18s ease both; animation-delay: 0s; }
+  .ik-faq__item::details-content { transition: none; }
+}

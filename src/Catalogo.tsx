@@ -118,7 +118,7 @@ function Coleccion({ onPedir }: { onPedir: (r: Ramo) => void }) {
         ))}
       </div>
 
-      <ul className="ik-cards">
+      <ul key={filtro} className="ik-cards ik-cascada">
         {lista.map((r, i) => (
           <li key={r.id} className="ik-card">
             <button type="button" className="ik-card__art" onClick={() => onPedir(r)} aria-label={`Ver ${r.nombre}, ${precio(r.precio)}`}>
@@ -228,13 +228,13 @@ function Entrega({ value, onChange }: { value: Entrega; onChange: (e: Entrega) =
       </div>
 
       {value.modo === 'pickup' && (
-        <p className="ik-entrega__nota">
+        <p className="ik-entrega__nota ik-cambio">
           Retiras en nuestro estudio. Te enviamos la ubicación por WhatsApp al terminar la compra.
         </p>
       )}
 
       {value.modo === 'delivery' && (
-        <div className="ik-entrega__del">
+        <div className="ik-entrega__del ik-cambio">
           {value.zona && !value.cotizar && (
             <p className="ik-entrega__ok">
               Zona: <strong>{value.zona}</strong> · delivery <strong>{precio(value.precio ?? 0)}</strong>{' '}
@@ -355,9 +355,12 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
   const [entrega, setEntrega] = useState<Entrega>(ENTREGA_INICIAL)
   const [shown, setShown] = useState<Ramo | null>(ramo)
 
+  const cierre = useRef<number | undefined>(undefined)
   useEffect(() => {
     const d = ref.current
     if (!d) return
+    window.clearTimeout(cierre.current)
+    d.classList.remove('is-closing')
     if (ramo) {
       setShown(ramo)
       setFecha('')
@@ -366,7 +369,15 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
       setEntrega(ENTREGA_INICIAL)
       if (!d.open) d.showModal()
     } else if (d.open) {
-      d.close()
+      // salida más corta que la entrada; sin movimiento, se cierra al instante
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) d.close()
+      else {
+        d.classList.add('is-closing')
+        cierre.current = window.setTimeout(() => {
+          d.classList.remove('is-closing')
+          d.close()
+        }, 240)
+      }
     }
   }, [ramo])
 
@@ -399,6 +410,7 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
       className="ik-ficha"
       aria-labelledby="ficha-t"
       onClose={onClose}
+      onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
       data-lenis-prevent
     >
@@ -549,7 +561,7 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
             ))}
           </div>
 
-          <div className="ik-panel" role="tabpanel" id={`panel-${actual.id}`} aria-labelledby={`tab-${actual.id}`}>
+          <div key={actual.id} className="ik-panel ik-cambio" role="tabpanel" id={`panel-${actual.id}`} aria-labelledby={`tab-${actual.id}`}>
             <p className="ik-panel__res">{actual.resumen}</p>
             <dl className="ik-datos">
               {actual.datos.map((d) => <DatoPago key={d.etiqueta} {...d} />)}
