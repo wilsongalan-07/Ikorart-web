@@ -235,9 +235,8 @@ do $$ begin
     create policy "dejar resena" on public.resenas for insert to authenticated
       with check (cliente_id = auth.uid() or public.es_admin());
 
-    -- un cliente con sesión iniciada ve las publicadas y las suyas, y puede borrar las suyas
+    -- un cliente con sesión ve solo las suyas (las publicadas se leen sin sesión) y puede borrarlas
     drop policy if exists "ver publicadas clientes" on public.resenas;
-    create policy "ver publicadas clientes" on public.resenas for select to authenticated using (aprobada);
     drop policy if exists "ver mis resenas" on public.resenas;
     create policy "ver mis resenas" on public.resenas for select to authenticated using (cliente_id = auth.uid());
     drop policy if exists "borrar mi resena" on public.resenas;

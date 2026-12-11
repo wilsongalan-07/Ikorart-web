@@ -38,7 +38,7 @@ export const guardarSesion = (s: Sesion | null) => {
 export type Pedir = (ruta: string, init?: RequestInit) => Promise<Response>
 export function crearPedir(sesion: Sesion, renovar: () => Promise<Sesion | null>, onSalir: () => void): Pedir {
   return async (ruta, init = {}) => {
-    const hacer = (t: string) => fetch(`${API}${ruta}`, { ...init, headers: { ...base, Authorization: `Bearer ${t}`, ...(init.headers ?? {}) } })
+    const hacer = (t: string) => fetch(`${API}${ruta}`, { ...init, headers: { ...base, Authorization: `Bearer ${t}`, ...init.headers } })
     let r = await hacer(sesion.access_token)
     if (r.status === 401) {
       const n = await renovar()

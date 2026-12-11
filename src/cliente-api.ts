@@ -149,7 +149,7 @@ export async function pedir(ruta: string, init: RequestInit = {}): Promise<Respo
   if (!s) throw new Error('sesion')
   if (s.expires_at - Date.now() < 60_000) s = await renovar(s)
   if (!s) throw new Error('sesion')
-  const hacer = (t: string) => fetch(`${API}${ruta}`, { ...init, headers: { ...base, Authorization: `Bearer ${t}`, ...(init.headers ?? {}) } })
+  const hacer = (t: string) => fetch(`${API}${ruta}`, { ...init, headers: { ...base, Authorization: `Bearer ${t}`, ...init.headers } })
   let r = await hacer(s.access_token)
   if (r.status === 401) {
     const n = await renovar(s)

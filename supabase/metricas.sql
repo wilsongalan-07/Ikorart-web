@@ -7,8 +7,8 @@ id bigint generated always as identity primary key,
 creada timestamptz not null default now(),
 visitante text not null check (char_length(visitante) between 1 and 64),
 sesion text not null check (char_length(sesion) between 1 and 64),
-pagina text not null check (pagina in ('inicio', 'catalogo')),
-evento text not null check (evento in ('vista', 'catalogo', 'ramo', 'whatsapp', 'pedido', 'siembra', 'instagram')),
+pagina text not null check (pagina in ('inicio', 'catalogo', 'pagos', 'cuidados', 'resenas', 'preguntas', 'cuenta')),
+evento text not null check (evento in ('vista', 'catalogo', 'ramo', 'whatsapp', 'pedido', 'siembra', 'instagram', 'compartir', 'resena')),
 dato jsonb check (dato is null or pg_column_size(dato) <= 1024),
 origen text check (char_length(origen) <= 60),
 dispositivo text check (char_length(dispositivo) <= 20),
@@ -47,10 +47,36 @@ drop trigger if exists visitas_red on public.visitas;
 create trigger visitas_red before insert on public.visitas
 for each row execute function public.visitas_red();
 
--- Administrador = el primer usuario creado en Authentication → Users.
+-- Administrador: queda fijo en la tabla administradores (al crearla se guarda el primer usuario creado).
+create table if not exists public.administradores (
+id uuid primary key references auth.users (id) on delete cascade,
+agregado timestamptz not null default now()
+);
+alter table public.administradores enable row level security;
+revoke all on public.administradores from anon, authenticated;
+-- solo si la lista está vacía: nunca agrega a nadie más después
+insert into public.administradores (id)
+select id from auth.users
+where not exists (select 1 from public.administradores)
+order by created_at asc limit 1
+on conflict (id) do nothing;
+
+-- en un proyecto nuevo (sin ningún usuario), el primer usuario que crees queda como administrador
+create or replace function public.primer_admin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+if not exists (select 1 from public.administradores) and (select count(*) from auth.users) = 1 then
+insert into public.administradores (id) values (new.id) on conflict (id) do nothing;
+end if;
+return new;
+end $$;
+drop trigger if exists primer_admin on auth.users;
+create trigger primer_admin after insert on auth.users
+for each row execute function public.primer_admin();
+
 create or replace function public.es_admin() returns boolean
 language sql stable security definer set search_path = public, auth as $$
-select auth.uid() is not null and auth.uid() = (select id from auth.users order by created_at asc limit 1);
+select auth.uid() is not null and exists (select 1 from public.administradores where id = auth.uid());
 $$;
 
 -- Seguridad: la página solo puede anotar visitas; solo el administrador con sesión iniciada puede leerlas.

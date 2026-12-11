@@ -44,7 +44,7 @@ function normalizar(data: unknown): Post[] {
         video,
       }
     })
-    .filter((p) => p.img && /^https:\/\//.test(p.img) && /^https:\/\/(www\.)?instagram\.com\//.test(p.enlace))
+    .filter((p) => p.img && p.img.startsWith('https://') && /^https:\/\/(www\.)?instagram\.com\//.test(p.enlace))
     .slice(0, MAX)
 }
 

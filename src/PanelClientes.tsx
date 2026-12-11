@@ -86,7 +86,11 @@ export function PanelClientes({ pedir, abrirChat }: { pedir: Pedir; abrirChat: (
 
   /** Lista de clientes en CSV (se abre en Excel o Google Sheets). */
   const descargar = () => {
-    const celda = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    // un nombre que empiece con = + - @ se abriría en Excel como fórmula: se antepone ' para que quede como texto
+    const celda = (v: unknown) => {
+      const t = String(v ?? '')
+      return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`
+    }
     const filas = [
       ['Nombre', 'Correo', 'Teléfono', 'Dirección', 'Referencia', 'Registrado', 'Compras', 'Total compras', 'Cashback disponible'],
       ...(clientes ?? []).map((c) => {

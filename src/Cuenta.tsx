@@ -292,18 +292,22 @@ function Acceso({ alEntrar, aviso }: { alEntrar: (s: SesionCliente) => void; avi
         </div>
 
         <aside className="ik-acceso__mas" aria-label="Qué ganas con tu cuenta">
-          <p className="ik-acceso__k ik-escena">Con tu cuenta</p>
+          <h2 className="ik-acceso__t ik-escena">Lo que ganas con tu <em>cuenta</em></h2>
           <ol className="ik-beneficios">
             <li className="ik-escena" style={{ ['--i' as string]: 0 }}>
               <span className="ik-beneficios__n">{pct == null ? '…' : `${pct.toLocaleString('es-VE')} %`}</span>
               <span><strong>Cashback en cada compra.</strong> Lo acumulas y lo usas como descuento en tus próximos ramos.</span>
             </li>
             <li className="ik-escena" style={{ ['--i' as string]: 1 }}>
-              <span className="ik-beneficios__n">01</span>
+              <span className="ik-beneficios__n" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="34" height="34"><path d="M7 11h18l-1.6 15H8.6zM12 11V9a4 4 0 0 1 8 0v2" /></svg>
+              </span>
               <span><strong>Tus compras, guardadas.</strong> Fechas, ramos y montos de cada pedido en un solo lugar.</span>
             </li>
             <li className="ik-escena" style={{ ['--i' as string]: 2 }}>
-              <span className="ik-beneficios__n">02</span>
+              <span className="ik-beneficios__n" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="34" height="34"><path d="M6 8h20v13H14l-6 5v-5H6z" /></svg>
+              </span>
               <span><strong>Chat directo con {MARCA.nombre}.</strong> Pregunta, cambia una entrega o pide algo especial sin salir de aquí.</span>
             </li>
           </ol>

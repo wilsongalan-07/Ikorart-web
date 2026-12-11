@@ -141,3 +141,23 @@ Tú lo manejas desde el panel, en las secciones **Clientes** y **Chat**.
 
 Cada cliente solo puede ver sus propios datos, compras y mensajes. No puede registrar compras ni cambiarse
 el saldo: eso solo lo hace el administrador desde el panel.
+
+## Arreglos de seguridad y métricas (diciembre 2026)
+
+Ejecuta una vez `supabase/seguridad.sql` en **SQL Editor → New query → Run**, después de los demás archivos.
+Se puede repetir sin problema. Hace tres cosas:
+
+1. **Administrador fijo.** Tu cuenta de administrador queda guardada en una lista (`administradores`). Antes el
+   administrador era «el primer usuario creado»: si algún día se borraba esa cuenta, el siguiente usuario, que
+   podía ser un cliente, pasaba a ser administrador. Ahora eso ya no puede pasar.
+2. **Métricas completas.** Antes la base de datos solo aceptaba visitas de Inicio y Catálogo; las de Pagos, Cuidados,
+   Reseñas, Preguntas y Mi cuenta se perdían. Ahora se guardan todas, y también los eventos «compartir» y «reseña».
+3. **Privacidad de reseñas.** Un cliente con sesión iniciada ya no puede leer las reseñas de otros directamente
+   (así no puede ver su IP). La página sigue mostrando las publicadas a todo el mundo, como siempre.
+
+Para agregar otro administrador más adelante (por ejemplo, alguien de tu equipo), crea su usuario en
+Authentication → Users y ejecuta, cambiando el correo:
+
+```sql
+insert into public.administradores (id) select id from auth.users where email = 'correo@ejemplo.com';
+```
