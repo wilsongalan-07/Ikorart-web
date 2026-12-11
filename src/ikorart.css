@@ -1131,11 +1131,13 @@ small.ik-aviso { font-size: 12.5px; }
 }
 .ik-aviso--agotado { padding: 12px 14px; border: 1px solid rgba(230, 207, 160, 0.4); border-radius: 14px; }
 .ik-ficha__share {
-  appearance: none; justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-top: -4px; padding: 6px 0;
-  border: 0; background: none; color: var(--rs-cream-soft); cursor: pointer;
-  font: 500 10.5px/1 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; transition: color 0.25s ease;
+  appearance: none; justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-top: -4px; padding: 10px 16px;
+  border: 1px solid var(--ik-champ); border-radius: 999px; background: rgba(230, 207, 160, 0.08); color: var(--ik-champ); cursor: pointer;
+  font: 500 10.5px/1 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; transition: background-color 0.25s ease, color 0.25s ease, transform 0.2s ease;
 }
-.ik-ficha__share:hover { color: var(--ik-champ); }
+.ik-ficha__share:hover { background: var(--ik-champ); color: var(--ik-noir); }
+.ik-ficha__share:active { transform: scale(0.96); }
+.ik-ficha__share:focus-visible { outline: 1px solid var(--ik-champ); outline-offset: 3px; }
 .ik-ficha__share span { display: inline-block; }
 .ik-ficha__hint a { color: var(--rs-cream); text-underline-offset: 3px; }
 
