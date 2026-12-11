@@ -51,8 +51,8 @@ export type MetodoPago = {
  * La clave anon es pública por diseño: la seguridad la ponen las reglas de supabase/jardin.sql.
  */
 export const JARDIN = {
-  url: '',
-  clave: '',
+  url: 'https://bvfireldozpwhnluahnn.supabase.co',
+  clave: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2ZmlyZWxkb3pwd2hubHVhaG5uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTE3MjksImV4cCI6MjExMjUyNzcyOX0.SuO_YgBe3fb0-UPa8G7rKfSMLejZaASBfGjdoIGWgNQ',
   limite: 1000,
 }
 
