@@ -8,7 +8,8 @@ colors:
   vino-escena: "#2a0011"
   crema: "#f8e6d2"
   champan: "#e6cfa0"
-  hoja-whatsapp: "#2f8f5b"
+  hoja-whatsapp: "#1f7a4a"
+  dato-dorado: "#c4904a"
 typography:
   display:
     fontFamily: "Instrument Serif, Times New Roman, serif"
@@ -111,7 +112,8 @@ Una noche de vino con un solo destello de champán.
   con manchas difuminadas en #7a1838, #6b1a33 y #4d0a26.
 - **Crema** (#f8e6d2): texto principal y botón primario. Texto secundario en crema al 68%;
   filetes en crema al 16% (normal) y al 32% (campos y botones fantasma).
-- **Hoja WhatsApp** (#2f8f5b): solo el punto del botón flotante de WhatsApp.
+- **Hoja WhatsApp** (#1f7a4a): solo el logo del botón flotante de WhatsApp.
+- **Dorado de datos** (#c4904a): solo las marcas de las gráficas del panel privado (validado sobre el fondo vino; el champán se lee gris como dato).
 
 ### Named Rules
 **The One Gold Rule.** El champán es el único color de acento. El rosa y el morado quedaron retirados:
@@ -168,6 +170,8 @@ El único círculo es el botón de cerrar la ficha. Las fotos de los ramos siemp
 - **Enlace de texto:** versalitas con subrayado de 1px que se dibuja al pasar el cursor.
 
 ### Cards / Containers
+- **Escena:** todo bloque nuevo (preguntas frecuentes, Instagram, panel, página 404) va enmarcado como las tarjetas: filete de 1px, esquinas de 22px, fondo `rgba(31, 0, 12, 0.5)`, y aparece con un fundido corto al entrar en pantalla (desactivado con movimiento reducido).
+- **Botón flotante de WhatsApp:** píldora (radio 999px) crema con el logo de WhatsApp en verde hoja; es la única píldora del sitio público además del precio de los ramos (el panel privado usa píldoras en sus filtros).
 - **Ramo:** con marco de 1px y esquinas de 22px. Foto 4:5 con el precio en píldora vino con letra champán, abajo a la derecha de la foto, fila con nombre (serif), fila con flores y monto en Bs
   separada por un filete, y el enlace "Pedir este ramo".
 - **Panel:** vino profundo con filete de 1px, sin esquinas; para el pedido y la calculadora.

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#2a0011" />
+    <title>Página no encontrada — Ikorart</title>
+    <script>
+      // GitHub Pages muestra esta página en cualquier dirección que no existe, así que los enlaces
+      // se resuelven desde la carpeta del sitio (/Ikorart-web/) y no desde la dirección rota.
+      (function () {
+        var m = location.pathname.match(/^\/[^/]+\//)
+        var base = location.hostname.indexOf('github.io') > -1 && m ? m[0] : '/'
+        document.write('<base href="' + base + '">')
+      })()
+    </script>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <style>
+      @font-face { font-family: 'Instrument Serif'; font-display: swap; src: url(fonts/instrument-serif-latin-400-normal.woff2) format('woff2'); }
+      @font-face { font-family: 'Instrument Serif'; font-style: italic; font-display: swap; src: url(fonts/instrument-serif-latin-400-italic.woff2) format('woff2'); }
+      @font-face { font-family: 'Inter Variable'; font-weight: 100 900; font-display: swap; src: url(fonts/inter-latin-wght-normal.woff2) format('woff2'); }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #2a0011; color: #f8e6d2; }
+      body {
+        min-height: 100svh; display: grid; place-items: center; padding: 24px;
+        font: 16px/1.6 'Inter Variable', sans-serif; -webkit-font-smoothing: antialiased;
+      }
+      .marco {
+        width: min(640px, 100%); padding: clamp(32px, 7vw, 64px); display: grid; gap: 22px; justify-items: center; text-align: center;
+        border: 1px solid rgba(243, 230, 211, 0.16); border-radius: 22px; background: rgba(31, 0, 12, 0.5);
+        animation: entrar 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .logo { width: min(240px, 70%); height: auto; }
+      .n { margin: 8px 0 0; font: 400 clamp(88px, 22vw, 150px)/0.9 'Instrument Serif', Georgia, serif; color: #e6cfa0; letter-spacing: -0.03em; }
+      h1 { margin: 0; font: 400 clamp(30px, 6vw, 44px)/1.05 'Instrument Serif', Georgia, serif; text-wrap: balance; }
+      h1 em { color: #e6cfa0; }
+      p { margin: 0; max-width: 40ch; color: rgba(248, 230, 210, 0.66); text-wrap: pretty; }
+      .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; width: 100%; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px;
+        border: 1px solid rgba(243, 230, 211, 0.32); border-radius: 2px; color: #f8e6d2; text-decoration: none;
+        font: 500 11.5px/1 'Inter Variable', sans-serif; letter-spacing: 0.18em; text-transform: uppercase;
+        transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+      }
+      .btn:hover { border-color: #f8e6d2; background: rgba(248, 230, 210, 0.08); }
+      .btn--solid { background: #f8e6d2; border-color: #f8e6d2; color: #2a0011; }
+      .btn--solid:hover { background: #e6cfa0; border-color: #e6cfa0; }
+      :focus-visible { outline: 1px solid #e6cfa0; outline-offset: 3px; }
+      @keyframes entrar { from { opacity: 0; transform: translateY(16px); } }
+      @media (max-width: 480px) { .btn { flex: 1 1 100%; } }
+      @media (prefers-reduced-motion: reduce) { .marco { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <main class="marco">
+      <a href="./" aria-label="Ikorart, inicio"><img class="logo" src="logo-crema.png" alt="Ikorart — Estudio Floral" width="1200" height="379" /></a>
+      <p class="n" aria-hidden="true">404</p>
+      <h1>Esta flor <em>no está</em> en el jardín.</h1>
+      <p>La página que buscas no existe o cambió de lugar. Vuelve al inicio o mira el catálogo de ramos.</p>
+      <div class="cta">
+        <a class="btn btn--solid" href="catalogo.html">Ver catálogo</a>
+        <a class="btn" href="./">Volver al inicio</a>
+      </div>
+    </main>
+  </body>
+</html>

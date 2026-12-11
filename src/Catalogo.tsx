@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { CATEGORIAS, MARCA, PAGOS, RAMOS, SERVICIOS, ZONAS, precio, waLink, type Categoria, type MetodoPago, type Ramo } from './ikorart.config'
+import {
+  CATEGORIAS, INSTAGRAM_FEED, MARCA, PAGOS, RAMOS, SERVICIOS, ZONAS, horarioTexto, igLink, precio, waLink,
+  type Categoria, type MetodoPago, type Ramo,
+} from './ikorart.config'
 import { TasaProvider, aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa } from './tasa'
 import {
-  EnBs, FabWhatsApp, Flecha, FotoRamo, INICIO_URL, Pie, abrirWhatsApp, fechaLarga, hoyISO, useLenis, usePrefersReducedMotion,
+  AVISO_ANTICIPACION, EnBs, FabWhatsApp, Flecha, FotoRamo, INICIO_URL, Pie, abrirWhatsApp, fechaLarga, minimoISO, useLenis,
+  usePrefersReducedMotion, useRevelar,
 } from './comun'
+import { registrar, registrarVista } from './metricas'
+import { Instagram } from './Instagram'
 import logoCrema from './assets/logo-crema.png'
 
 /* ------------------------------------------------------------ cabecera */
@@ -29,6 +35,7 @@ function Cabecera() {
         <a href="#coleccion">Colección</a>
         <a href="#encargos">Encargos</a>
         <a href="#pagos">Pagos</a>
+        <a href="#preguntas">Preguntas</a>
         <a href={INICIO_URL}>Inicio</a>
       </nav>
       <TasaCorta />
@@ -91,6 +98,9 @@ function Coleccion({ onPedir }: { onPedir: (r: Ramo) => void }) {
             Ramos armados a mano en {MARCA.ciudad}, con flores frescas y follaje complementario, en el color
             que prefieras. Elige tu modelo y te confirmamos la disponibilidad por WhatsApp.
           </p>
+          <p className="ik-intro__hora">
+            Atendemos de {horarioTexto} · {AVISO_ANTICIPACION}
+          </p>
           <p className="ik-intro__tasa">
             {tasa
               ? <>Precios en dólares, con su equivalente en bolívares a tasa euro BCV del {fechaTasa(tasa)}.</>
@@ -150,7 +160,8 @@ function Encargos() {
       <ul className="ik-lista">
         {ENCARGOS.map((e) => (
           <li key={e.nombre}>
-            <a href={waLink(`Hola Ikorart, quiero cotizar: ${e.nombre}.`)} target="_blank" rel="noopener">
+            <a href={waLink(`Hola Ikorart, quiero cotizar: ${e.nombre}.`)} target="_blank" rel="noopener"
+              onClick={() => registrar('whatsapp', { desde: 'encargo', encargo: e.nombre })}>
               <span className="ik-lista__n">{e.nombre}</span>
               <span className="ik-lista__t">{e.texto}</span>
               <span className="ik-lista__a">Cotizar <Flecha /></span>
@@ -314,12 +325,33 @@ function Total({ base, entrega, metodo }: { base: number | null; entrega: Entreg
   )
 }
 
+/* ------------------------------------------------- tarjeta de dedicatoria */
+const MAX_TARJETA = 200
+
+function Tarjeta({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="ik-tarjeta">
+      <span>Mensaje para la tarjeta <i>(opcional)</i></span>
+      <textarea
+        rows={3}
+        maxLength={MAX_TARJETA}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="ej. Feliz aniversario, mi amor. Gracias por cada día."
+      />
+      <small aria-live="polite">{value.length}/{MAX_TARJETA} · lo incluimos en la tarjeta del ramo</small>
+    </label>
+  )
+}
+const lineaTarjeta = (t: string) => (t.trim() ? `Tarjeta de dedicatoria: “${t.trim().replace(/\s+/g, ' ')}”` : '')
+
 /* ------------------------------------------------------- ficha del ramo */
 function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }) {
   const { tasa } = useTasa()
   const ref = useRef<HTMLDialogElement>(null)
   const [fecha, setFecha] = useState('')
   const [color, setColor] = useState('')
+  const [tarjeta, setTarjeta] = useState('')
   const [entrega, setEntrega] = useState<Entrega>(ENTREGA_INICIAL)
   const [shown, setShown] = useState<Ramo | null>(ramo)
 
@@ -330,6 +362,7 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
       setShown(ramo)
       setFecha('')
       setColor('')
+      setTarjeta('')
       setEntrega(ENTREGA_INICIAL)
       if (!d.open) d.showModal()
     } else if (d.open) {
@@ -350,7 +383,12 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
         ? `¿Tienen disponibilidad para el ${fechaLarga(fecha)}?`
         : '¿Tienen disponibilidad? Quisiera coordinar la fecha de entrega.',
       color.trim() && `Color de preferencia: ${color.trim()}`,
+      lineaTarjeta(tarjeta),
     ].filter(Boolean) as string[]
+    registrar('pedido', {
+      desde: 'ficha', ramo: shown.nombre, total, entrega: entrega.modo, zona: entrega.zona ?? (entrega.cotizar ? 'cotizar' : null),
+      tarjeta: Boolean(tarjeta.trim()),
+    })
     abrirWhatsApp(lineas.join('\n'))
     onClose()
   }
@@ -381,13 +419,15 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
             <div className="ik-ficha__fields">
               <label>
                 <span>Fecha de entrega <i>(opcional)</i></span>
-                <input type="date" value={fecha} min={hoyISO()} onChange={(e) => setFecha(e.target.value)} />
+                <input type="date" value={fecha} min={minimoISO()} onChange={(e) => setFecha(e.target.value)} />
               </label>
               <label>
                 <span>Color de preferencia <i>(opcional)</i></span>
                 <input value={color} onChange={(e) => setColor(e.target.value)} placeholder="ej. rojo" maxLength={40} />
               </label>
             </div>
+            <p className="ik-aviso">{AVISO_ANTICIPACION} Horario: {horarioTexto}</p>
+            <Tarjeta value={tarjeta} onChange={setTarjeta} />
             <Entrega value={entrega} onChange={setEntrega} />
             <Total base={shown.precio} entrega={entrega} />
             <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide">
@@ -433,6 +473,7 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
   const [arreglo, setArreglo] = useState<string>(RAMOS.find((r) => r.foto)?.nombre ?? RAMOS[0].nombre)
   const [fecha, setFecha] = useState('')
   const [referencia, setReferencia] = useState('')
+  const [tarjeta, setTarjeta] = useState('')
   const [entrega, setEntrega] = useState<Entrega>(ENTREGA_INICIAL)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const actual = PAGOS.find((p) => p.id === metodo)!
@@ -465,9 +506,14 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
       total != null && `Total: ${precio(total)}${entrega.cotizar ? ' + delivery por cotizar' : ''}`,
       actual.id === 'bolivares' && total != null && tasa &&
         `Monto en bolívares: ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}: ${formatoTasa(tasa)} por €)`,
+      lineaTarjeta(tarjeta),
       referencia && `Referencia / comprobante: ${referencia.trim()}`,
       'Adjunto la captura del pago.',
     ].filter(Boolean) as string[]
+    registrar('pedido', {
+      desde: 'formulario', ramo: arreglo, total, metodo: actual.nombre, entrega: entrega.modo,
+      zona: entrega.zona ?? (entrega.cotizar ? 'cotizar' : null), tarjeta: Boolean(tarjeta.trim()),
+    })
     abrirWhatsApp(lineas.join('\n'))
   }
 
@@ -538,18 +584,91 @@ function Pagos({ ramo }: { ramo: Ramo | null }) {
           </label>
           <label>
             <span>Fecha de entrega</span>
-            <input type="date" value={fecha} min={hoyISO()} onChange={(e) => setFecha(e.target.value)} />
+            <input type="date" value={fecha} min={minimoISO()} onChange={(e) => setFecha(e.target.value)} />
+            <small className="ik-aviso">{AVISO_ANTICIPACION}</small>
           </label>
           <label>
             <span>Referencia del pago <i>(opcional)</i></span>
             <input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="ej. 004512" maxLength={60} />
           </label>
+          <Tarjeta value={tarjeta} onChange={setTarjeta} />
           <Entrega value={entrega} onChange={setEntrega} />
           <Total base={elegido ? elegido.precio : null} entrega={entrega} metodo={actual.nombre} />
           <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide">
             Enviar comprobante por WhatsApp <Flecha />
           </button>
         </form>
+      </div>
+    </section>
+  )
+}
+
+/* ---------------------------------------------------- preguntas frecuentes */
+const zonasMin = Math.min(...ZONAS.map((z) => z.precio))
+const zonasMax = Math.max(...ZONAS.map((z) => z.precio))
+
+const PREGUNTAS: { p: string; r: string }[] = [
+  {
+    p: '¿Con cuánta anticipación debo hacer mi pedido?',
+    r: `Con mínimo un día de anticipación. Para fechas especiales (San Valentín, Día de la Madre, el 21 de septiembre o graduaciones) te recomendamos reservar con más tiempo, porque la agenda se llena.`,
+  },
+  {
+    p: '¿Cuál es el horario de atención?',
+    r: `Atendemos de ${horarioTexto}, y los pedidos y reservas se hacen por WhatsApp; si escribes fuera del horario, te respondemos al abrir.`,
+  },
+  {
+    p: '¿Hacen delivery?',
+    r: `Sí, en Valencia, por zonas, desde ${precio(zonasMin)} hasta ${precio(zonasMax)}. Al pedir eliges tu zona y el delivery se suma al total. Si tu dirección no aparece en la lista, pides una cotización especial (tiene costo adicional). También puedes retirar gratis con pick-up: te enviamos la ubicación al confirmar la compra.`,
+  },
+  {
+    p: '¿Cómo puedo pagar?',
+    r: 'Con Binance Pay, en bolívares (Pago Móvil) o con Zelle. Te confirmamos el pedido y el monto por WhatsApp, pagas con el método que elijas y nos envías el comprobante.',
+  },
+  {
+    p: '¿Cómo se calcula el precio en bolívares?',
+    r: 'Los precios están en dólares. El monto en bolívares se calcula con la tasa euro del BCV del día, que la página consulta sola. Antes de pagar te confirmamos el monto exacto.',
+  },
+  {
+    p: '¿Puedo incluir una tarjeta con dedicatoria?',
+    r: 'Sí. Al pedir, escribe tu mensaje en «Mensaje para la tarjeta» y lo incluimos con el ramo, hecho para esa persona.',
+  },
+  {
+    p: '¿Puedo elegir el color de las flores?',
+    r: 'Sí, indica el color de tu preferencia al pedir. Te confirmamos la disponibilidad por WhatsApp antes de preparar el ramo.',
+  },
+  {
+    p: '¿Hacen arreglos personalizados?',
+    r: 'Sí. Además del catálogo hacemos box, rosas eternas, ramos de grado, bodas, eventos y arreglos a tu medida. Cuéntanos la idea, el color y la ocasión, y te enviamos opciones y precio.',
+  },
+  {
+    p: '¿Cómo cuido mis flores para que duren más?',
+    r: 'Corta la punta de los tallos en diagonal, ponlas en agua fresca y limpia, y cámbiala cada uno o dos días. Quita las hojas que queden bajo el agua y mantén el ramo lejos del sol directo y del calor.',
+  },
+]
+
+function Preguntas() {
+  return (
+    <section id="preguntas" className="ik-sec ik-faq" aria-labelledby="preguntas-t">
+      <div className="ik-faq__head">
+        <h2 id="preguntas-t" className="ik-h2">Preguntas frecuentes</h2>
+        <p className="ik-lead">Lo que más nos preguntan antes de pedir. Si tienes otra duda, escríbenos por WhatsApp.</p>
+        <a className="ik-btn" href={waLink('Hola Ikorart, tengo una pregunta.')} target="_blank" rel="noopener"
+          onClick={() => registrar('whatsapp', { desde: 'preguntas' })}>
+          Preguntar por WhatsApp <Flecha />
+        </a>
+      </div>
+      <div className="ik-faq__list ik-marco ik-escena">
+        {PREGUNTAS.map((q) => (
+          <details key={q.p} className="ik-faq__item">
+            <summary>
+              <span>{q.p}</span>
+              <svg className="ik-faq__mas" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+              </svg>
+            </summary>
+            <p>{q.r}</p>
+          </details>
+        ))}
       </div>
     </section>
   )
@@ -562,7 +681,13 @@ export default function Catalogo() {
   const [ficha, setFicha] = useState<Ramo | null>(null)
   const [ultimo, setUltimo] = useState<Ramo | null>(null)
   const [fab, setFab] = useState(false)
-  const abrirFicha = (r: Ramo) => { setFicha(r); setUltimo(r) }
+  const abrirFicha = (r: Ramo) => {
+    setFicha(r)
+    setUltimo(r)
+    registrar('ramo', { ramo: r.nombre, precio: r.precio })
+  }
+  useRevelar(reduced)
+  useEffect(() => registrarVista(), [])
 
   // la página no se desplaza detrás de la ficha abierta
   useEffect(() => {
@@ -585,6 +710,8 @@ export default function Catalogo() {
         <Coleccion onPedir={abrirFicha} />
         <Encargos />
         <Pagos ramo={ultimo} />
+        <Preguntas />
+        <Instagram feed={INSTAGRAM_FEED} usuario={MARCA.instagram} enlace={igLink} />
       </main>
       <Pie pagina="catalogo" />
       <FabWhatsApp visible={fab} />

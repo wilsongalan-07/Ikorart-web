@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import IkorartHero from './IkorartHero'
 import { MARCA } from './ikorart.config'
 import { CATALOGO_URL, FabWhatsApp, Flecha, Pie, makeGrain, useLenis, usePrefersReducedMotion } from './comun'
+import { registrar, registrarVista } from './metricas'
 
 function Casa() {
   return (
     <section id="casa" className="ik-sec ik-casa" aria-labelledby="casa-t">
       <h2 id="casa-t" className="ik-h2">Flores hechas a mano en {MARCA.ciudad}.</h2>
       <div className="ik-cta">
-        <a className="ik-btn ik-btn--solid" href={CATALOGO_URL}>
+        <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'inicio' })}>
           Ver catálogo <Flecha dir="e" />
         </a>
       </div>
@@ -21,6 +22,7 @@ export default function Inicio() {
   useLenis(reduced)
   const [grain] = useState(makeGrain)
   const [fab, setFab] = useState(false)
+  useEffect(() => registrarVista(), [])
 
   // el botón flotante de WhatsApp aparece al terminar la historia de la flor
   useEffect(() => {

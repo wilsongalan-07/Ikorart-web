@@ -224,3 +224,21 @@ export const precio = (n: number) => `$${n}`
 
 /** Otros servicios que se cotizan por WhatsApp. */
 export const SERVICIOS = ['Arreglos en caja', 'Bodas y eventos', 'Fechas especiales'] as const
+
+/** Dirección pública del sitio (para la vista previa al compartir el enlace). */
+export const SITIO_URL = 'https://wilsongalan-07.github.io/Ikorart-web/'
+
+/** Horario de atención y anticipación mínima de los pedidos. */
+export const HORARIO = { abre: '9:30 a. m.', cierra: '6:00 p. m.' }
+export const horarioTexto = `${HORARIO.abre} a ${HORARIO.cierra}`
+export const ANTICIPACION_DIAS = 1
+
+/**
+ * Últimas publicaciones de Instagram. Pega aquí la URL del feed JSON de Behold
+ * (behold.so → New feed → Instagram → JSON, ej. https://feeds.behold.so/AbCdEf123).
+ * Vacío = se muestra una invitación a seguir la cuenta, sin fotos.
+ */
+export const INSTAGRAM_FEED = ''
+
+/** Métricas privadas: se guardan en el mismo proyecto de Supabase del jardín (tabla `visitas`). */
+export const METRICAS = { activas: true }

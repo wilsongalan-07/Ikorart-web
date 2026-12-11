@@ -5,6 +5,7 @@ import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
 import { conectarJardin, jardinCompartido, revisar, sembrar, MAX_LARGO } from './jardin'
 import { CATALOGO_URL, Flecha } from './comun'
+import { registrar } from './metricas'
 import logoCrema from './assets/logo-crema.png'
 import isotipoCrema from './assets/isotipo-crema.png'
 
@@ -204,6 +205,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     setAviso(null)
     setDraft('')
     const ok = await sembrar(text)
+    if (ok) registrar('siembra')
     if (!ok) setAviso('Quedó en tu flor, pero no pudimos compartirla ahora.')
   }
 
@@ -244,10 +246,11 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
             <span className="ln"><span className="li"><em>sientes.</em></span></span>
           </h1>
           <div className="ik-cta">
-            <a className="ik-btn ik-btn--solid" href={CATALOGO_URL}>
+            <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
               Ver catálogo <Flecha dir="e" />
             </a>
-            <a className="ik-btn" href={waLink('Hola Ikorart, quiero pedir unas flores.')} target="_blank" rel="noopener">
+            <a className="ik-btn" href={waLink('Hola Ikorart, quiero pedir unas flores.')} target="_blank" rel="noopener"
+              onClick={() => registrar('whatsapp', { desde: 'portada' })}>
               Pedir por WhatsApp <Flecha />
             </a>
           </div>
@@ -260,7 +263,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
 
         <div className="rs-outro">
           <p>Cada palabra aquí es algo que alguien quiso decir con flores.</p>
-          <a className="ik-btn ik-btn--solid" href={CATALOGO_URL}>
+          <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
             Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
           </a>
         </div>

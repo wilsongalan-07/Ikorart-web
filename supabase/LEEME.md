@@ -24,3 +24,34 @@ La clave "anon" es pública por diseño: las reglas de `jardin.sql` solo permite
 sembrar frases de 1 a 40 caracteres; nadie puede borrar ni editar desde la página.
 La página además filtra groserías y enlaces, y permite una siembra cada 8 segundos por visitante.
 Para borrar una palabra a mano: Supabase → Table Editor → dedicatorias.
+
+---
+
+# Activar las métricas privadas (panel ejecutivo)
+
+El panel está en `panel.html` (por ejemplo https://wilsongalan-07.github.io/Ikorart-web/panel.html).
+No está enlazado desde la página, Google no lo indexa y solo el administrador puede leer los datos.
+
+1. Supabase → **SQL Editor → New query**, pega todo `metricas.sql` y pulsa **Run**.
+2. Supabase → **Authentication → Users → Add user → Create new user**: tu correo y una contraseña
+   segura, con **Auto Confirm User** activado. El primer usuario que crees es el administrador.
+3. Supabase → **Authentication → Sign In / Providers → Email**: desactiva **Allow new users to sign up**,
+   para que nadie más pueda crearse una cuenta.
+4. Abre `panel.html` y entra con ese correo y contraseña. Desde ese navegador tus visitas ya no se cuentan.
+
+Qué se guarda por visita: página, acción (visita, abrir ramo, clic a WhatsApp, pedido enviado con ramo,
+total, entrega y método, siembra, clic a Instagram), de dónde llegó (Instagram, Google, directo…),
+dispositivo, navegador, sistema, idioma, zona horaria, tamaño de pantalla, IP y país (los pone la base
+de datos con los datos de la conexión). Cada visitante tiene un código al azar: no se guardan nombres,
+teléfonos ni mensajes. Las filas de más de 180 días se borran solas.
+
+---
+
+# Activar las últimas publicaciones de Instagram (Behold, gratis)
+
+1. Entra a https://behold.so, crea una cuenta y pulsa **Add feed → Instagram**; conecta @ikorart.
+2. En el feed elige el tipo **JSON** y copia su URL (algo como `https://feeds.behold.so/AbCdEf123`).
+3. Pégala en `src/ikorart.config.ts`, en `INSTAGRAM_FEED`, y vuelve a publicar.
+
+El feed se actualiza solo cuando publicas en Instagram. Sin feed, la sección muestra una invitación
+a seguir la cuenta.
