@@ -1,4 +1,4 @@
 User-agent: *
 Disallow: /panel.html
 
-Sitemap: https://wilsongalan-07.github.io/Ikorart-web/sitemap.xml
+Sitemap: https://ikorart.com/sitemap.xml

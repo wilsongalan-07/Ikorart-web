@@ -43,7 +43,7 @@ SITIO=/var/www/ikorart
 WEB=$SITIO/actual   # enlace que cambia deploy.sh; vive en una carpeta del usuario ikorart
 ACME=/var/www/acme
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_RAW="${SCRIPTS_RAW:-https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/${SCRIPTS_REF:-dominio-ikorart}/scripts}"
+SCRIPTS_RAW="${SCRIPTS_RAW:-https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/${SCRIPTS_REF:-main}/scripts}"
 
 paso() { printf '\n== %s\n' "$*"; }
 export DEBIAN_FRONTEND=noninteractive

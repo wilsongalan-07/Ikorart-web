@@ -61,9 +61,6 @@ Si cambias `deploy.sh` en el repo, vuelve a ejecutar `setup.sh` para instalar la
 ## Después de cambiar el dominio
 
 - Supabase → Authentication → URL Configuration:
-  - Site URL: `https://ikorart.com`
+  - Site URL: `https://ikorart.com/cuenta.html` (la web no indica otra dirección, así que los correos de confirmación vuelven aquí)
   - Redirect URLs: `https://ikorart.com/cuenta.html`
-- Cambiar `wilsongalan-07.github.io/Ikorart-web` por `ikorart.com` en:
-  - `src/ikorart.config.ts`
-  - `public/sitemap.xml` y `public/robots.txt`
-  - los `canonical` y `og:` de las páginas `.html`
+- Las direcciones de la web (config, sitemap, robots, canonical y og) ya usan `https://ikorart.com/`.

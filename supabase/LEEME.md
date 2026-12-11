@@ -29,7 +29,7 @@ Para borrar una palabra a mano: Supabase → Table Editor → dedicatorias.
 
 # Activar las métricas privadas (panel ejecutivo)
 
-El panel está en `panel.html` (por ejemplo https://wilsongalan-07.github.io/Ikorart-web/panel.html).
+El panel está en `panel.html` (por ejemplo https://ikorart.com/panel.html).
 No está enlazado desde la página, Google no lo indexa y solo el administrador puede leer los datos.
 
 1. Supabase → **SQL Editor → New query**, pega todo `metricas.sql` y pulsa **Run**.
@@ -98,8 +98,8 @@ Tú lo manejas desde el panel, en las secciones **Clientes** y **Chat**.
    No borra nada de lo que ya tienes, y puedes ejecutarlo otra vez sin problema.
 3. Supabase → **Authentication → Sign In / Providers → Email**: activa **Allow new users to sign up**.
 4. Supabase → **Authentication → URL Configuration**:
-   - **Site URL**: `https://wilsongalan-07.github.io/Ikorart-web/cuenta.html`
-   - **Redirect URLs**: agrega `https://wilsongalan-07.github.io/Ikorart-web/cuenta.html`
+   - **Site URL**: `https://ikorart.com/cuenta.html`
+   - **Redirect URLs**: agrega `https://ikorart.com/cuenta.html`
    Así los enlaces de «confirma tu correo» y «recuperar contraseña» vuelven a «Mi cuenta».
 5. **Correos (importante).** El correo de prueba de Supabase solo llega a los miembros de tu equipo en Supabase,
    no a clientes, y permite muy pocos envíos por hora. Elige una opción:

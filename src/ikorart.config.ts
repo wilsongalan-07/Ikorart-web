@@ -228,7 +228,7 @@ export const precio = (n: number) => `$${n}`
 export const SERVICIOS = ['Arreglos en caja', 'Bodas y eventos', 'Fechas especiales'] as const
 
 /** Dirección pública del sitio (para la vista previa al compartir el enlace). */
-export const SITIO_URL = 'https://wilsongalan-07.github.io/Ikorart-web/'
+export const SITIO_URL = 'https://ikorart.com/'
 
 /** Horario de atención y anticipación mínima de los pedidos. */
 export const HORARIO = { abre: '9:30 a. m.', cierra: '6:00 p. m.' }
