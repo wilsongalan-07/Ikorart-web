@@ -322,10 +322,17 @@ probar() {
   echo "   Cliente: $texto"
   echo "   (pensando… la primera vez puede tardar hasta un minuto)"
   T="$texto" K="$(env_lee BOT_CLAVE "$ENV")" python3 - "$PUERTO" <<'PY'
-import json, os, sys, urllib.request
+import json, os, sys, urllib.request, urllib.error
 b = json.dumps({"texto": os.environ["T"], "canal": "whatsapp"}).encode()
 h = {"Content-Type": "application/json", "X-Clave": os.environ["K"]}
-r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=300))
+try:
+    r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=300))
+except urllib.error.HTTPError as e:
+    try: msg = json.load(e).get("error")
+    except Exception: msg = None
+    print(f"   El bot no pudo responder: {msg or e}")
+    print("   Revisa: bash bot-vps.sh registro")
+    sys.exit(1)
 print(f"   Bot ({r.get('segundos')} s): {r.get('respuesta') or r}")
 PY
 }
@@ -344,7 +351,7 @@ case "$orden" in
     actualizar_repo; swap; ollama_instalar
     configuracion; modelo_bajar "$(env_lee MODELO "$ENV")"
     base_de_datos; conectores_instalar; servicio
-    paso "Prueba"; probar
+    paso "Prueba"; probar || dice "AVISO: la prueba falló (arriba el motivo); lo demás quedó instalado."
     paso "Siguiente paso"
     [ -f "$ESTADO_DIR/whatsapp/creds.json" ] || dice "Vincular WhatsApp:  bash $0 whatsapp"
     [ -f "$ESTADO_DIR/instagram.json" ] || dice "Vincular Instagram: bash $0 instagram"
