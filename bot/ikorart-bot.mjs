@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// Ikorart · asistente nocturno (núcleo)
+// Ikorart · asistente de WhatsApp e Instagram (núcleo)
 //
-// El «cerebro» del bot: decide si hay que responder y qué decir, con respuestas automáticas (sin IA) hechas
-// con la información de la web (catálogo, precios, delivery, pagos y preguntas frecuentes), la tasa euro
-// del BCV del día y lo que el equipo escriba en el panel (bot/respuestas.mjs). No habla con Instagram ni con WhatsApp: eso lo hacen los conectores
-// (bot/whatsapp, bot/instagram), que le preguntan aquí por 127.0.0.1. Solo responde dentro del horario
-// del panel (por defecto de 10 p. m. a 6 a. m., hora de Venezuela), solo a quien escribe, y se calla en
-// la conversación en la que alguien del equipo conteste.
+// El «cerebro» del bot: decide si hay que responder y qué decir (bot/respuestas.mjs: menú, catálogo con
+// fotos, delivery, pagos, tasa euro del BCV, comandas paso a paso y paso a una persona), guarda en qué punto
+// va cada conversación (bot_conversaciones), registra las comandas (bot_comandas) y prepara los avisos para
+// el equipo. No habla con Instagram ni con WhatsApp: eso lo hacen los conectores (bot/whatsapp,
+// bot/instagram), que le preguntan aquí por 127.0.0.1. Solo responde dentro del horario del panel, solo a
+// quien escribe, y se calla en la conversación en la que alguien del equipo conteste.
 //
 // Sin dependencias: Node 22. La configuración llega por variables de entorno (/etc/ikorart/bot.env).
 
-import { timingSafeEqual } from 'node:crypto'
+import { randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { consultarTasa, responder } from './respuestas.mjs'
+import { atender, consultarTasa } from './respuestas.mjs'
 
 const E = process.env
 const C = {
@@ -23,7 +23,7 @@ const C = {
   supaClave: E.SUPABASE_SERVICE_KEY || '',
   datos: E.DATOS || '/var/www/ikorart/actual/.bot/datos.json',
   zona: E.ZONA || 'America/Caracas',
-  maxPorNoche: Number(E.MAX_POR_NOCHE || 8),    // respuestas del bot por cliente en 12 horas
+  maxPorCliente: Number(E.MAX_POR_CLIENTE || 60), // respuestas del bot por cliente en 12 horas (un pedido son ~12)
   tasaArchivo: E.TASA || '/var/lib/ikorart-bot/tasa.json',   // última tasa del BCV que funcionó
 }
 export const CANALES = ['whatsapp', 'instagram']
@@ -137,6 +137,75 @@ async function historial(canal, cliente) {
   return ((await db(q)) || []).reverse()
 }
 
+// En qué punto va cada conversación (menú, pedido a medias…). Si la tabla aún no existe, se guarda en memoria.
+const estadosMemoria = new Map()
+let tablasNuevas = true
+async function leerEstado(canal, cliente) {
+  if (tablasNuevas) {
+    try {
+      const f = await db(`bot_conversaciones?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}&select=estado`)
+      return f?.[0]?.estado || {}
+    } catch (e) { if (!/ 404| 400/.test(e.message)) throw e; tablasNuevas = false; log('faltan las tablas nuevas: ejecuta bot-vps.sh (se guarda en memoria)') }
+  }
+  return estadosMemoria.get(`${canal}|${cliente}`) || {}
+}
+async function guardarEstado(canal, cliente, usuario, estado, atencion) {
+  estadosMemoria.set(`${canal}|${cliente}`, estado)
+  if (!tablasNuevas) return
+  const fila = { canal, cliente: String(cliente), usuario: usuario || null, estado, actualizado: new Date().toISOString() }
+  if (atencion) Object.assign(fila, { atencion: new Date().toISOString(), motivo: String(atencion).slice(0, 500) })
+  await db('bot_conversaciones?on_conflict=canal,cliente', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(fila) })
+}
+async function ultimaComanda(canal, cliente) {
+  if (!tablasNuevas) return null
+  const desde = new Date(Date.now() - 30 * 864e5).toISOString()
+  const f = await db(`bot_comandas?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}&creado=gte.${encodeURIComponent(desde)}&select=codigo,estado,resumen&order=creado.desc&limit=1`).catch(() => null)
+  return f?.[0] || null
+}
+// código corto y fácil de dictar para cada pedido (sin 0/O ni 1/I)
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export const nuevoCodigo = () => Array.from({ length: 4 }, () => LETRAS[randomInt(LETRAS.length)]).join('')
+
+// Avisos para el equipo (pedidos nuevos, alguien pide una persona…): el conector de WhatsApp los manda al
+// chat «Tú» del número del negocio. También quedan en el panel.
+const avisos = []
+const quien = (canal, cliente, usuario) => {
+  const num = String(cliente).endsWith('@s.whatsapp.net') ? `+${String(cliente).split('@')[0]}` : ''
+  return canal === 'instagram' ? `Instagram${usuario ? ` @${usuario}` : ''}` : `WhatsApp ${[usuario, num].filter(Boolean).join(' · ')}`
+}
+function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avisos.length > 30) avisos.shift() }
+
+// Lo que se decidió para un mensaje se guarda solo cuando el conector confirma que lo envió (/enviado).
+// Si no lo envía (el cliente siguió escribiendo), la próxima vuelta se decide de nuevo con todo junto.
+const pendientes = new Map()      // ticket → { canal, cliente, usuario, r, t }
+let ticketN = 0
+async function confirmar(p) {
+  const { canal, cliente, usuario, r } = p
+  if (r.comanda && tablasNuevas) {
+    try {
+      await db('bot_comandas', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+        codigo: r.comanda.codigo, canal, cliente: String(cliente), usuario: usuario || null, estado: 'nueva',
+        datos: r.comanda.datos, total: r.comanda.total, total_bs: r.comanda.total_bs, resumen: r.comanda.resumen,
+      }) })
+    } catch (e) { log('comanda:', e.message) }
+  }
+  if (r.pagoEnviado && r.estado?.ultima && tablasNuevas) {
+    await db(`bot_comandas?codigo=eq.${r.estado.ultima}&estado=eq.nueva`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'pago_enviado' }) }).catch((e) => log('comanda:', e.message))
+  }
+  await guardarEstado(canal, cliente, usuario, r.estado, r.atencion)
+  if (r.comanda) avisarEquipo(`🛍️ *Nueva comanda #${r.comanda.codigo}* · ${quien(canal, cliente, usuario)}\n${r.comanda.resumen}`)
+  else if (r.atencion) avisarEquipo(`🙋 *Atender* · ${quien(canal, cliente, usuario)}\n${r.atencion}`)
+}
+async function confirmarEnvio({ canal, cliente, ticket }) {
+  let k = ticket && pendientes.has(ticket) ? ticket : null
+  if (!k) for (const [t, p] of pendientes) if (p.canal === canal && p.cliente === String(cliente)) k = t   // conector sin ticket: el último
+  if (!k) return
+  const p = pendientes.get(k)
+  for (const [t, q] of pendientes) if (q.canal === p.canal && q.cliente === p.cliente) pendientes.delete(t)
+  await confirmar(p)
+}
+setInterval(() => { for (const [t, p] of pendientes) if (Date.now() - p.t > 15 * 60000) pendientes.delete(t) }, 60000).unref()
+
 // ¿responde ahora el bot en este canal? (los conectores lo preguntan antes de mirar mensajes)
 export async function permitido(canal) {
   if (!CANALES.includes(canal)) return { si: false, motivo: 'canal desconocido' }
@@ -158,19 +227,25 @@ export async function decidir({ canal, cliente, usuario, mensajes }) {
   if (!hist.length || hist[hist.length - 1].de !== 'cliente') return { texto: null, motivo: 'nada nuevo' }
   if (hist.some((m) => m.de === 'humano')) return { texto: null, motivo: 'el equipo está en esta conversación' }
   const delBot = hist.filter((m) => m.de === 'bot').length
-  if (delBot >= C.maxPorNoche) return { texto: null, motivo: 'límite de respuestas a este cliente' }
+  if (delBot >= C.maxPorCliente) return { texto: null, motivo: 'límite de respuestas a este cliente' }
   // lo nuevo del cliente: lo que escribió después de la última respuesta
   let i = hist.length
   while (i > 0 && hist[i - 1].de === 'cliente') i--
   const nuevo = hist.slice(i).map((m) => m.texto).join('\n')
   const d = datosWeb()
-  const texto = responder({
-    texto: nuevo, d, ramos: await ramos(d), conocimiento: (await ajustes()).conocimiento, primera: delBot === 0, canal,
-    tasa: await tasaBCV(), anteriores: hist.filter((m) => m.de === 'bot').map((m) => m.texto),
+  const [estado, ultima, lista, tasa] = await Promise.all([leerEstado(canal, cliente), ultimaComanda(canal, cliente), ramos(d), tasaBCV()])
+  const r = atender({
+    texto: nuevo, d, ramos: lista, conocimiento: (await ajustes()).conocimiento, estado, canal, tasa,
+    nombre: usuario, ultimaComanda: ultima, codigo: nuevoCodigo(),
   })
-  if (!texto) return { texto: null, motivo: 'no hay nada nuevo que decir (responde el equipo)' }
+  if (!r.texto) {
+    await guardarEstado(canal, cliente, usuario, r.estado).catch((e) => log('estado:', e.message))
+    return { texto: null, motivo: 'nada que añadir (lo atiende el equipo)' }
+  }
+  const ticket = `${Date.now().toString(36)}${(++ticketN).toString(36)}`
+  pendientes.set(ticket, { canal, cliente: String(cliente), usuario, r, t: Date.now() })
   avisar('Funcionando.')
-  return { texto }
+  return { texto: r.texto, enlace: r.enlace || null, foto: r.foto || null, ticket }
 }
 
 /* ------------------------------------------------------------------ servidor (solo 127.0.0.1) */
@@ -208,8 +283,10 @@ export function crearServidor() {
       if (url.pathname === '/enviado' && post) {
         const b = await leerJson(req)
         await guardarMsg(b.canal, b.cliente, b.usuario, 'bot', b.texto, b.mid)
+        await confirmarEnvio(b)
         return json(res, 200, { ok: true })
       }
+      if (url.pathname === '/avisos') return json(res, 200, { avisos: avisos.splice(0) })
       if (url.pathname === '/humano' && post) {
         // alguien del equipo escribió desde el teléfono: el bot se calla en esa conversación 12 horas
         const b = await leerJson(req)
@@ -217,12 +294,13 @@ export function crearServidor() {
         return json(res, 200, { ok: true })
       }
       if (url.pathname === '/probar' && post) {
-        const { texto, canal } = await leerJson(req)
+        // para probar desde el servidor: no guarda nada; pasa «estado» de la respuesta anterior para seguir la charla
+        const { texto, canal, estado, nombre } = await leerJson(req)
         const d = datosWeb(), a = await ajustes()
         const inicio = Date.now()
-        const respuesta = responder({ texto: String(texto || 'Hola'), d, ramos: await ramos(d), conocimiento: a.conocimiento, primera: true,
-          canal: canal === 'instagram' ? 'instagram' : 'whatsapp', tasa: await tasaBCV() })
-        return json(res, 200, { respuesta, segundos: Math.round((Date.now() - inicio) / 100) / 10 })
+        const r = atender({ texto: String(texto || 'Hola'), d, ramos: await ramos(d), conocimiento: a.conocimiento, estado: estado || {},
+          canal: canal === 'instagram' ? 'instagram' : 'whatsapp', tasa: await tasaBCV(), nombre, codigo: 'PRUEBA' })
+        return json(res, 200, { respuesta: r.texto, foto: r.foto, enlace: r.enlace?.url, atencion: r.atencion, estado: r.estado, segundos: Math.round((Date.now() - inicio) / 100) / 10 })
       }
       res.writeHead(404); res.end()
     } catch (e) {
@@ -235,7 +313,7 @@ export function crearServidor() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!C.supaClave) { console.error('Falta SUPABASE_SERVICE_KEY'); process.exit(1) }
-  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (respuestas automáticas, sin IA)`))
+  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (menú, catálogo, comandas; sin IA)`))
   latido(); setInterval(latido, 60000)
   tasaBCV().then((t) => log(t ? `tasa euro BCV: ${t.valor} (${t.fuente})` : 'tasa euro BCV: sin respuesta de las fuentes'))
 }

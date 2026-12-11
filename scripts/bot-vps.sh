@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ikorart · asistente nocturno de WhatsApp e Instagram (respuestas automáticas, sin IA)
+# Ikorart · asistente de WhatsApp e Instagram (menú, catálogo, comandas; sin IA)
 #
 # Instala en el VPS:
 #   · Las tablas del bot en la base de datos (supabase/bot.sql).
@@ -18,7 +18,7 @@
 #   bash bot-vps.sh instagram          vincula Instagram (usuario, contraseña y código si lo pide)
 #   bash bot-vps.sh desvincular RED    cierra la sesión de whatsapp o instagram en este servidor
 #   bash bot-vps.sh proxy-instagram    pone (o quita) un proxy para Instagram
-#   bash bot-vps.sh probar "texto"     pregunta algo al bot sin pasar por las redes
+#   bash bot-vps.sh probar "hola" "1"  le escribe al bot sin pasar por las redes (cada texto, un mensaje)
 #   bash bot-vps.sh estado             cómo está el bot, los conectores, la tasa y la memoria
 #   bash bot-vps.sh registro           últimas líneas del registro
 #   bash bot-vps.sh quitar-swap        quita la memoria de reserva que se creó para la IA (opcional)
@@ -167,7 +167,7 @@ servicio() {
   paso "Servicios del bot"
   chmod o+rx "$APP" "$APP/bot" "$APP/bot/whatsapp" "$APP/bot/instagram"
   sudo -u "$USUARIO_BOT" test -r /var/www/ikorart/actual/.bot/datos.json || { echo "El bot no puede leer los datos de la web." >&2; exit 1; }
-  unidad ikorart-bot "Ikorart: asistente nocturno (núcleo, respuestas automáticas)" "Environment=DATOS=/var/www/ikorart/actual/.bot/datos.json
+  unidad ikorart-bot "Ikorart: asistente (núcleo: menú, catálogo y comandas)" "Environment=DATOS=/var/www/ikorart/actual/.bot/datos.json
 ExecStart=/usr/bin/node $APP/bot/ikorart-bot.mjs
 Restart=always
 RestartSec=5
@@ -287,22 +287,29 @@ proxy_instagram() {
   systemctl try-restart ikorart-bot-instagram
 }
 
-probar() {
-  local texto="${1:-Hola, ¿cuánto cuesta un ramo de girasoles y hacen delivery a Mañongo?}"
-  echo "   Cliente: $texto"
-  T="$texto" K="$(env_lee BOT_CLAVE "$ENV")" python3 - "$PUERTO" <<'PY'
+probar() {  # cada argumento es un mensaje del cliente; la charla sigue de uno a otro (no se guarda nada)
+  [ $# -gt 0 ] || set -- "Hola, ¿cuánto cuesta un ramo de girasoles y hacen delivery a Mañongo?"
+  K="$(env_lee BOT_CLAVE "$ENV")" python3 - "$PUERTO" "$@" <<'PY'
 import json, os, sys, urllib.request, urllib.error
-b = json.dumps({"texto": os.environ["T"], "canal": "whatsapp"}).encode()
 h = {"Content-Type": "application/json", "X-Clave": os.environ["K"]}
-try:
-    r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=700))
-except urllib.error.HTTPError as e:
-    try: msg = json.load(e).get("error")
-    except Exception: msg = None
-    print(f"   El bot no pudo responder: {msg or e}")
-    print("   Revisa: bash bot-vps.sh registro")
-    sys.exit(1)
-print(f"   Bot ({r.get('segundos')} s): {r.get('respuesta') or r}")
+estado = {}
+for texto in sys.argv[2:]:
+    print(f"\n   Cliente: {texto}")
+    b = json.dumps({"texto": texto, "canal": "whatsapp", "estado": estado}).encode()
+    try:
+        r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=60))
+    except urllib.error.HTTPError as e:
+        try: msg = json.load(e).get("error")
+        except Exception: msg = None
+        print(f"   El bot no pudo responder: {msg or e}")
+        print("   Revisa: bash bot-vps.sh registro")
+        sys.exit(1)
+    estado = r.get("estado") or {}
+    extra = [f"foto del ramo {r['foto']}" if r.get("foto") else "", "tarjeta «Ver catálogo»" if r.get("enlace") else "",
+             f"pasa a una persona: {r['atencion']}" if r.get("atencion") else ""]
+    print(f"   Bot ({r.get('segundos')} s):")
+    print("\n".join("     " + l for l in (r.get("respuesta") or "(no responde)").split("\n")))
+    if any(extra): print("     [" + " · ".join(x for x in extra if x) + "]")
 PY
 }
 
@@ -327,7 +334,7 @@ case "$orden" in
   instagram)       instagram ;;
   desvincular)     desvincular "${2:-}" ;;
   proxy-instagram) proxy_instagram ;;
-  probar)          shift; probar "$*" ;;
+  probar)          shift; probar "$@" ;;
   estado)          estado ;;
   registro)        journalctl -u ikorart-bot -u ikorart-bot-whatsapp -u ikorart-bot-instagram -n 80 --no-pager ;;
   quitar-ia)       quitar_ia ;;

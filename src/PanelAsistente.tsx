@@ -1,4 +1,4 @@
-/** Panel → Asistente: el bot nocturno de WhatsApp e Instagram. Encenderlo, su horario, lo que sabe y las conversaciones. */
+/** Panel → Asistente: el bot de WhatsApp e Instagram. Encenderlo, su horario, lo que sabe, las comandas que toma, quién espera a una persona y las conversaciones. */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { errorSupabase, type Pedir } from './panel-api'
 
@@ -8,6 +8,9 @@ type Ajustes = {
   activo: boolean; desde: number; hasta: number; conocimiento: string; whatsapp: boolean; instagram: boolean
   visto: string | null; estado: string | null; conexiones: Partial<Record<Canal, Conexion>> | null
 }
+type EstadoComanda = 'nueva' | 'pago_enviado' | 'confirmada' | 'entregada' | 'cancelada'
+type Comanda = { id: number; codigo: string; creado: string; canal: Canal; cliente: string; usuario: string | null; estado: EstadoComanda; total: number; total_bs: number | null; resumen: string; nota: string }
+type Atencion = { canal: Canal; cliente: string; usuario: string | null; atencion: string; motivo: string | null }
 type Mensaje = { id: number; creado: string; canal: Canal; cliente: string; usuario: string | null; de: 'cliente' | 'bot' | 'humano'; texto: string }
 
 const CANALES: { id: Canal; nombre: string }[] = [{ id: 'whatsapp', nombre: 'WhatsApp' }, { id: 'instagram', nombre: 'Instagram' }]
@@ -23,6 +26,10 @@ const hace = (s: string) => {
   const min = Math.round((Date.now() - new Date(s).getTime()) / 60000)
   return min < 1 ? 'hace un momento' : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : fecha(s)
 }
+const ESTADOS: { id: EstadoComanda; nombre: string }[] = [
+  { id: 'nueva', nombre: 'Nueva (sin pagar)' }, { id: 'pago_enviado', nombre: 'Pago por verificar' }, { id: 'confirmada', nombre: 'Confirmada' },
+  { id: 'entregada', nombre: 'Entregada' }, { id: 'cancelada', nombre: 'Cancelada' },
+]
 const FALTA = 'El asistente aún no está instalado (o está desactualizado): en el servidor ejecuta scripts/bot-vps.sh.'
 const AYUDA = `Una línea por respuesta. Formato: palabras: respuesta
 girasoles, girasol: Esta semana los girasoles tienen 20% de descuento.
@@ -33,6 +40,9 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
   const [aj, setAj] = useState<Ajustes | null>(null)
   const [form, setForm] = useState<Ajustes | null>(null)
   const [mensajes, setMensajes] = useState<Mensaje[] | null>(null)
+  const [comandas, setComandas] = useState<Comanda[]>([])
+  const [esperan, setEsperan] = useState<Atencion[]>([])
+  const [verTodas, setVerTodas] = useState(false)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -51,6 +61,14 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
     if (!a) { setError(FALTA); setMensajes([]); return }
     setAj(a); setForm((f) => f ?? a)
     setMensajes(rm.ok ? await rm.json() : [])
+    // comandas y quién espera a una persona (tablas nuevas: si faltan, el panel sigue funcionando)
+    const [rc, rp] = await Promise.all([
+      pedir('/rest/v1/bot_comandas?select=id,codigo,creado,canal,cliente,usuario,estado,total,total_bs,resumen,nota&order=creado.desc&limit=100'),
+      pedir('/rest/v1/bot_conversaciones?atencion=not.is.null&select=canal,cliente,usuario,atencion,motivo&order=atencion.desc&limit=50'),
+    ])
+    if ([404, 400].includes(rc.status) || [404, 400].includes(rp.status)) setError(FALTA)
+    setComandas(rc.ok ? await rc.json() : [])
+    setEsperan(rp.ok ? await rp.json() : [])
   }, [pedir])
   useEffect(() => { cargar() }, [cargar])
 
@@ -81,7 +99,29 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
     if (!window.confirm(`¿Borrar esta conversación del panel? En ${canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} sigue igual.`)) return
     const r = await pedir(`/rest/v1/bot_mensajes?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}`, { method: 'DELETE' })
     if (!r.ok) return setError(await errorSupabase(r, 'bot_mensajes'))
+    // y el punto en que iba (menú, pedido a medias): el bot empieza de cero con ese cliente
+    await pedir(`/rest/v1/bot_conversaciones?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}`, { method: 'DELETE' })
     setMensajes((l) => (l ?? []).filter((x) => !(x.canal === canal && x.cliente === cliente)))
+    setEsperan((l) => l.filter((x) => !(x.canal === canal && x.cliente === cliente)))
+  }
+  const atendido = async (x: Atencion) => {
+    const r = await pedir(`/rest/v1/bot_conversaciones?canal=eq.${x.canal}&cliente=eq.${encodeURIComponent(x.cliente)}`, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ atencion: null, motivo: null }),
+    })
+    if (!r.ok) return setError(await errorSupabase(r, 'bot_conversaciones'))
+    setEsperan((l) => l.filter((y) => !(y.canal === x.canal && y.cliente === x.cliente)))
+  }
+  const cambiarComanda = async (c: Comanda, cambios: Partial<Pick<Comanda, 'estado' | 'nota'>>) => {
+    const r = await pedir(`/rest/v1/bot_comandas?id=eq.${c.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(cambios) })
+    if (!r.ok) return setError(await errorSupabase(r, 'bot_comandas'))
+    setComandas((l) => l.map((y) => (y.id === c.id ? { ...y, ...cambios } : y)))
+    setToast('Comanda actualizada'); setTimeout(() => setToast(''), 2000)
+  }
+  const borrarComanda = async (c: Comanda) => {
+    if (!window.confirm(`¿Borrar la comanda #${c.codigo}?`)) return
+    const r = await pedir(`/rest/v1/bot_comandas?id=eq.${c.id}`, { method: 'DELETE' })
+    if (!r.ok) return setError(await errorSupabase(r, 'bot_comandas'))
+    setComandas((l) => l.filter((y) => y.id !== c.id))
   }
 
   const nucleo = reciente(aj?.visto)
@@ -91,6 +131,10 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
     const n = numeroWa(c.cliente)
     return c.usuario ? `${c.usuario}${n ? ` · +${n}` : ''}` : n ? `+${n}` : `Cliente …${c.cliente.slice(-6, -4)}`
   }
+  const abrirChat = (c: { canal: Canal; cliente: string; usuario: string | null }) =>
+    c.canal === 'instagram' ? (c.usuario ? `https://ig.me/m/${c.usuario}` : '') : numeroWa(c.cliente) ? `https://wa.me/${numeroWa(c.cliente)}` : ''
+  const activas = comandas.filter((c) => c.estado === 'nueva' || c.estado === 'pago_enviado' || c.estado === 'confirmada')
+  const visibles = verTodas ? comandas : activas
 
   return (
     <>
@@ -99,10 +143,11 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
         <div className="pn-filtros"><button type="button" onClick={cargar}>Actualizar</button></div>
       </div>
       <p className="pn-nota pn-nota--top">
-        Responde los mensajes de WhatsApp e Instagram solo en su horario, con respuestas automáticas hechas con la
-        información de la web (catálogo y precios, delivery por zona, pagos y preguntas frecuentes), la tasa euro del
-        BCV del día y lo que escribas abajo. Va despacio a propósito, como una persona, y solo contesta a quien escribe. Si alguien del equipo contesta desde el teléfono, el bot deja de responder
-        en esa conversación.
+        Atiende WhatsApp e Instagram en su horario como el chat de una floristería: saluda, muestra un menú numerado,
+        envía el catálogo (con su tarjeta «Ver catálogo») y la foto y el precio de cada ramo, da delivery por zona,
+        pagos y la tasa euro del BCV, y toma <b>comandas</b> paso a paso. Lo que no sabe se lo pasa a una persona: lo ves
+        abajo en «Esperan a una persona» y te llega al chat «Tú» de WhatsApp. Si alguien del equipo contesta desde el
+        teléfono, el bot deja de responder en esa conversación.
       </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
       {toast && <p className="pn-toast" role="status"><span>{toast}</span></p>}
@@ -159,7 +204,56 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
             </div>
           </form>
 
-          <section className="pn-bot__conv" aria-label="Conversaciones">
+          <section className="pn-bot__conv" aria-label="Comandas y conversaciones">
+            {esperan.length > 0 && (
+              <>
+                <h2>Esperan a una persona <span className="pn-mono">({esperan.length})</span></h2>
+                <ul className="pn-bot__lista pn-bot__bloque">
+                  {esperan.map((x) => (
+                    <li key={`${x.canal}|${x.cliente}`} className="pn-marco pn-bot__espera">
+                      <p><strong><i className={`pn-bot__canal is-${x.canal}`}>{x.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'}</i> {nombre(x)}</strong> <time dateTime={x.atencion}>{hace(x.atencion)}</time></p>
+                      {x.motivo && <p className="pn-bot__motivo">{x.motivo}</p>}
+                      <div className="pn-resena__acc">
+                        {abrirChat(x) && <a className="ik-btn" href={abrirChat(x)} target="_blank" rel="noopener noreferrer">Responder</a>}
+                        <button type="button" className="pn-link" onClick={() => atendido(x)}>Ya lo atendí</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            <h2>Comandas <span className="pn-mono">({activas.length} activas)</span></h2>
+            {!comandas.length && <p className="pn-vacio">Todavía no hay comandas. Cuando un cliente confirme un pedido con el bot, aparece aquí.</p>}
+            {comandas.length > activas.length && (
+              <p className="pn-nota"><button type="button" className="pn-link" onClick={() => setVerTodas(!verTodas)}>{verTodas ? 'Ver solo las activas' : `Ver también entregadas y canceladas (${comandas.length - activas.length})`}</button></p>
+            )}
+            <ul className="pn-bot__lista pn-bot__bloque">
+              {visibles.map((c) => (
+                <li key={c.id} className={`pn-marco pn-bot__comanda is-${c.estado}`}>
+                  <p className="pn-bot__ccab">
+                    <strong>#{c.codigo}</strong>
+                    <span><i className={`pn-bot__canal is-${c.canal}`}>{c.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'}</i> {nombre(c)}</span>
+                    <time dateTime={c.creado}>{hace(c.creado)}</time>
+                  </p>
+                  <p className="pn-bot__resumen">{c.resumen}</p>
+                  <div className="pn-bot__cacc">
+                    <label className="pn-bot__est"><span>Estado</span>
+                      <select value={c.estado} onChange={(e) => cambiarComanda(c, { estado: e.target.value as EstadoComanda })}>
+                        {ESTADOS.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                      </select>
+                    </label>
+                    {abrirChat(c) && <a className="ik-btn" href={abrirChat(c)} target="_blank" rel="noopener noreferrer">Escribir al cliente</a>}
+                    <button type="button" className="pn-link" onClick={() => borrarComanda(c)}>Borrar</button>
+                  </div>
+                  <label className="pn-bot__nota"><span>Nota del equipo</span>
+                    <input defaultValue={c.nota} maxLength={1000} placeholder="ej. pagó Bs 42.600, ref. 1234"
+                      onBlur={(e) => { if (e.target.value !== c.nota) cambiarComanda(c, { nota: e.target.value }) }} />
+                  </label>
+                </li>
+              ))}
+            </ul>
+
             <h2>Conversaciones <span className="pn-mono">({conversaciones.length})</span></h2>
             {mensajes && !conversaciones.length && <p className="pn-vacio">Todavía no hay mensajes.</p>}
             <ul className="pn-bot__lista">

@@ -1,5 +1,6 @@
--- Ikorart · asistente nocturno (WhatsApp e Instagram)
--- Ajustes del bot (un único registro) y conversaciones. Solo el administrador las ve desde el panel;
+-- Ikorart · asistente de WhatsApp e Instagram
+-- Ajustes del bot (un único registro), mensajes, en qué punto va cada conversación y las comandas (pedidos
+-- que toma el bot). Solo el administrador las ve desde el panel;
 -- el bot escribe con la clave de servicio, que nunca sale del servidor.
 -- Se puede ejecutar varias veces sin perder nada.
 
@@ -69,5 +70,72 @@ drop policy if exists "admin ve mensajes bot" on public.bot_mensajes;
 create policy "admin ve mensajes bot" on public.bot_mensajes for select to authenticated using (public.es_admin());
 drop policy if exists "admin borra mensajes bot" on public.bot_mensajes;
 create policy "admin borra mensajes bot" on public.bot_mensajes for delete to authenticated using (public.es_admin());
+
+-- en qué punto va cada conversación (menú, pedido a medias…) y si espera a una persona del equipo
+create table if not exists public.bot_conversaciones (
+  canal text not null check (canal in ('instagram', 'whatsapp')),
+  cliente text not null,
+  usuario text,
+  estado jsonb not null default '{}'::jsonb,                 -- lo escribe el bot
+  atencion timestamptz,                                      -- desde cuándo espera a una persona (null: nadie)
+  motivo text check (length(motivo) <= 500),
+  actualizado timestamptz not null default now(),
+  primary key (canal, cliente)
+);
+create index if not exists bot_conversaciones_atencion on public.bot_conversaciones (atencion desc) where atencion is not null;
+
+-- comandas: los pedidos que arma el bot con el cliente
+create table if not exists public.bot_comandas (
+  id bigint generated always as identity primary key,
+  codigo text not null unique check (codigo ~ '^[A-Z0-9]{4,8}$'),
+  creado timestamptz not null default now(),
+  canal text not null check (canal in ('instagram', 'whatsapp')),
+  cliente text not null,
+  usuario text,
+  estado text not null default 'nueva' check (estado in ('nueva', 'pago_enviado', 'confirmada', 'entregada', 'cancelada')),
+  datos jsonb not null default '{}'::jsonb,
+  total numeric(10, 2) not null default 0,
+  total_bs numeric(14, 2),
+  resumen text not null default '' check (length(resumen) <= 3000),
+  nota text not null default '' check (length(nota) <= 1000),  -- apuntes del equipo
+  actualizado timestamptz not null default now()
+);
+create index if not exists bot_comandas_creado on public.bot_comandas (creado desc);
+create index if not exists bot_comandas_cliente on public.bot_comandas (canal, cliente, creado desc);
+
+create or replace function public.bot_comandas_fecha() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.actualizado := now();
+  return new;
+end $$;
+drop trigger if exists bot_comandas_fecha on public.bot_comandas;
+create trigger bot_comandas_fecha before update on public.bot_comandas
+  for each row execute function public.bot_comandas_fecha();
+
+alter table public.bot_conversaciones enable row level security;
+alter table public.bot_comandas enable row level security;
+revoke all on public.bot_conversaciones, public.bot_comandas from anon, authenticated;
+grant select on public.bot_conversaciones, public.bot_comandas to authenticated;
+grant update (atencion, motivo) on public.bot_conversaciones to authenticated;   -- «ya lo atendí»
+grant delete on public.bot_conversaciones to authenticated;
+grant update (estado, nota) on public.bot_comandas to authenticated;
+grant delete on public.bot_comandas to authenticated;
+grant all on public.bot_conversaciones, public.bot_comandas to service_role;
+
+drop policy if exists "admin ve conversaciones bot" on public.bot_conversaciones;
+create policy "admin ve conversaciones bot" on public.bot_conversaciones for select to authenticated using (public.es_admin());
+drop policy if exists "admin atiende conversaciones bot" on public.bot_conversaciones;
+create policy "admin atiende conversaciones bot" on public.bot_conversaciones for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+drop policy if exists "admin borra conversaciones bot" on public.bot_conversaciones;
+create policy "admin borra conversaciones bot" on public.bot_conversaciones for delete to authenticated using (public.es_admin());
+drop policy if exists "admin ve comandas" on public.bot_comandas;
+create policy "admin ve comandas" on public.bot_comandas for select to authenticated using (public.es_admin());
+drop policy if exists "admin cambia comandas" on public.bot_comandas;
+create policy "admin cambia comandas" on public.bot_comandas for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+drop policy if exists "admin borra comandas" on public.bot_comandas;
+create policy "admin borra comandas" on public.bot_comandas for delete to authenticated using (public.es_admin());
 
 notify pgrst, 'reload schema';

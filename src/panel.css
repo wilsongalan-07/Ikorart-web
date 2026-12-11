@@ -323,3 +323,25 @@
 .pn-bot__m.is-bot, .pn-bot__m.is-humano { justify-self: end; background: rgba(214, 186, 140, 0.16); border: 1px solid var(--ik-line); }
 .pn-bot__m.is-humano { border-color: var(--ik-champ); }
 @media (max-width: 860px) { .pn-bot { grid-template-columns: minmax(0, 1fr); } }
+/* asistente: comandas y quién espera a una persona */
+.pn-bot__conv h2 + .pn-bot__lista, .pn-bot__bloque { margin-bottom: 26px; }
+.pn-bot__espera, .pn-bot__comanda { display: grid; gap: 8px; padding: 16px 20px; }
+.pn-bot__espera p, .pn-bot__comanda p { margin: 0; }
+.pn-bot__espera strong, .pn-bot__ccab strong { font-weight: 500; color: var(--ik-champ); }
+.pn-bot__espera time, .pn-bot__ccab time { font-size: 12px; color: var(--rs-cream-soft); white-space: nowrap; }
+.pn-bot__espera { border-color: rgba(214, 186, 140, 0.55); }
+.pn-bot__motivo { font-size: 14px; color: var(--rs-cream-soft); overflow-wrap: anywhere; }
+.pn-bot__ccab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+.pn-bot__ccab strong { font: 500 18px/1 var(--rs-sans); letter-spacing: 0.04em; }
+.pn-bot__ccab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.pn-bot__resumen { font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pn-bot__cacc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pn-bot__est { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--rs-cream-soft); }
+.pn-bot__nota { display: grid; gap: 4px; font-size: 12.5px; color: var(--rs-cream-soft); }
+.pn-bot__comanda.is-nueva { border-left: 3px solid #c9826e; }
+.pn-bot__comanda.is-pago_enviado { border-left: 3px solid var(--ik-champ); }
+.pn-bot__comanda.is-confirmada { border-left: 3px solid #8fc59a; }
+.pn-bot__comanda.is-entregada, .pn-bot__comanda.is-cancelada { opacity: 0.65; }
+.pn-bot__comanda :is(input, select) { min-width: 0; padding: 7px 0; border: 0; border-bottom: 1px solid var(--ik-line-2); border-radius: 0; background: transparent; color: var(--rs-cream); font: 400 16px/1.4 var(--rs-sans); outline: none; }
+.pn-bot__comanda :is(input, select):focus { border-bottom-color: var(--ik-champ); }
+.pn-bot__comanda select option { background: var(--pn-surface); }

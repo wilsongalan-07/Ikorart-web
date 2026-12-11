@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ikorart · conector de WhatsApp del asistente nocturno
+// Ikorart · conector de WhatsApp del asistente
 //
 // Se vincula al WhatsApp del negocio como un «dispositivo vinculado» (igual que WhatsApp Web), escaneando
 // un QR desde el teléfono: Ajustes → Dispositivos vinculados → Vincular un dispositivo. No usa la API de
@@ -8,16 +8,20 @@
 //   · Solo responde a quien le escribe, en chats privados (nunca grupos, estados ni canales) y nunca inicia.
 //   · Solo dentro del horario del panel. Fuera de él no lee, no marca como leído y no escribe nada.
 //   · Espera 2-4 s a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» 1-3 s
-//     y deja al menos 8 s entre respuestas (máximo 30 por hora en total): responde en unos 5-9 s.
+//     y deja al menos 8 s entre respuestas (máximo 60 por hora en total): responde en unos 5-9 s.
 //   · No aparece «en línea» al conectarse (el teléfono sigue recibiendo notificaciones).
 //   · Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
+//   · El catálogo va con su tarjeta de enlace («Ver catálogo», se abre la web al tocarla) y cada ramo con su
+//     foto. Los botones de verdad solo existen en la API oficial de Meta; aquí el menú va numerado.
+//   · Los avisos para el equipo (comandas nuevas, «quiero hablar con una persona»…) llegan al chat «Tú»
+//     (mensajes a ti mismo) del número del negocio.
 //
 // Uso:
 //   node whatsapp.mjs vincular             muestra el QR en la terminal y guarda la sesión
 //   node whatsapp.mjs vincular 58412…      en vez de QR, da un código de 8 letras para el teléfono
 //   node whatsapp.mjs                      servicio (lo arranca systemd: ikorart-bot-whatsapp)
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import makeWASocket, {
   Browsers, DisconnectReason, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup, isJidNewsletter,
   isLidUser, jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent, useMultiFileAuthState,
@@ -33,9 +37,11 @@ const C = {
   esperaMin: Number(E.WA_ESPERA_MIN_S || 2) * 1000,    // silencio del cliente antes de contestar
   esperaMax: Number(E.WA_ESPERA_MAX_S || 4) * 1000,
   separacion: Number(E.WA_SEPARACION_S || 8) * 1000,   // mínimo entre dos respuestas del bot
-  maxHora: Number(E.WA_MAX_HORA || 30),                // respuestas del bot por hora, en total
+  maxHora: Number(E.WA_MAX_HORA || 60),                // respuestas del bot por hora, en total (un pedido son ~12)
   edadMax: Number(E.WA_EDAD_MAX_MIN || 30) * 60000,    // no contesta mensajes más viejos que esto
   pausaHumano: Number(E.PAUSA_HUMANO_H || 12) * 3600e3,
+  fotos: (E.WA_FOTOS || '/var/www/ikorart/actual/bot').replace(/\/+$/, ''),   // fotos de los ramos (public/bot)
+  avisos: E.WA_AVISOS !== '0',                         // avisos al chat «Tú» del negocio
 }
 const log = (...a) => console.log(new Date().toISOString(), '[whatsapp]', ...a)
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms * ESCALA))
@@ -68,6 +74,19 @@ export function textoDe(message) {
   if (m.locationMessage || m.liveLocationMessage) return '[envió una ubicación]'
   if (m.contactMessage || m.contactsArrayMessage) return '[envió un contacto]'
   return ''
+}
+// lo que se envía: texto con tarjeta de enlace, o foto del ramo con el texto debajo
+const leer = (ruta) => { try { return existsSync(ruta) ? readFileSync(ruta) : null } catch { return null } }
+export function mensajeDe(r, fotos = C.fotos) {
+  if (r.foto && /^[a-z0-9-]+$/.test(r.foto)) {
+    const img = leer(`${fotos}/ramos/${r.foto}.jpg`)
+    if (img) return { image: img, mimetype: 'image/jpeg', caption: r.texto, jpegThumbnail: leer(`${fotos}/ramos/${r.foto}-mini.jpg`)?.toString('base64') }
+  }
+  if (r.enlace?.url && r.texto.includes(r.enlace.url)) {
+    const mini = r.enlace.imagen && leer(`${fotos}/${r.enlace.imagen}-mini.jpg`)
+    return { text: r.texto, linkPreview: { 'canonical-url': r.enlace.url, 'matched-text': r.enlace.url, title: r.enlace.titulo, description: r.enlace.descripcion, jpegThumbnail: mini || undefined } }
+  }
+  return { text: r.texto, linkPreview: null }   // sin vista previa de otros enlaces (no se consulta ninguna web)
 }
 const esPrivado = (jid) => Boolean(jid) && !isJidGroup(jid) && !isJidBroadcast(jid) && !isJidNewsletter(jid) && !jid.endsWith('@newsletter')
 // el mismo cliente puede llegar con su número o con su id «LID»: se guarda por número cuando se conoce
@@ -152,16 +171,34 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     await sock.sendPresenceUpdate('composing', jid).catch(() => {})
     await dormir(Math.min(3000, Math.max(1200, r.texto.length * 12)) + azar(0, 600))
     await sock.sendPresenceUpdate('paused', jid).catch(() => {})
-    const enviado = await sock.sendMessage(jid, { text: r.texto })
+    let enviado
+    try { enviado = await sock.sendMessage(jid, mensajeDe(r)) }
+    catch (e) { if (!r.foto && !r.enlace) throw e; log('envío con foto o tarjeta:', e.message); enviado = await sock.sendMessage(jid, { text: r.texto, linkPreview: null }) }
     if (enviado?.key?.id) enviadosBot.add(enviado.key.id)
     ultimoEnvio = Date.now(); envios.push(ultimoEnvio)
     await sock.sendPresenceUpdate('unavailable').catch(() => {})   // vuelve a «desconectado»
-    await nucleo('/enviado', { canal: 'whatsapp', cliente: p.cliente, usuario: p.usuario, texto: r.texto, mid: enviado?.key?.id }).catch((e) => log(e.message))
+    await nucleo('/enviado', { canal: 'whatsapp', cliente: p.cliente, usuario: p.usuario, texto: r.texto, mid: enviado?.key?.id, ticket: r.ticket }).catch((e) => log(e.message))
+    avisosAhora()
     est.texto = `Conectado. Última respuesta: ${new Date().toLocaleTimeString('es-VE', { timeZone: 'America/Caracas' })}.`
     log(`respondió a ${p.cliente}`)
   }
 
-  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar }
+  // avisos para el equipo → chat «Tú» del número del negocio
+  let enviandoAvisos = false
+  async function avisosAhora() {
+    if (!C.avisos || enviandoAvisos || !propio()) return
+    enviandoAvisos = true
+    try {
+      const { avisos = [] } = await nucleo('/avisos')
+      for (const a of avisos) {
+        const m = await sock.sendMessage(propio(), { text: a, linkPreview: null }).catch((e) => log('aviso:', e.message))
+        if (m?.key?.id) enviadosBot.add(m.key.id)
+        await dormir(1500)
+      }
+    } catch (e) { log('avisos:', e.message) } finally { enviandoAvisos = false }
+  }
+
+  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar, avisosAhora }
 }
 
 /* ------------------------------------------------------------------ conexión */
@@ -177,7 +214,10 @@ async function conectar({ vincular = false, numero = '' } = {}) {
     const e = conector?.est || est
     await nucleo('/estado', { canal: 'whatsapp', estado: e.texto, conectado: e.conectado }).catch(() => {})
   }
-  if (!vincular) setInterval(latido, 60000)
+  if (!vincular) {
+    setInterval(latido, 60000)
+    setInterval(() => { if (conector?.est.conectado) conector.avisosAhora() }, 30000)   // también los de Instagram
+  }
 
   return new Promise((terminar) => {
     const abrir = () => {

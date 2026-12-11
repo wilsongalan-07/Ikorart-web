@@ -143,16 +143,34 @@ Para activarlo:
    `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
    El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
 
-## Asistente nocturno de WhatsApp e Instagram (respuestas automáticas)
+## Asistente de WhatsApp e Instagram (menú, catálogo y comandas)
 
-`bot-vps.sh` instala un bot que responde los mensajes de **WhatsApp** y de **Instagram** **solo en su
-horario** (por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con **respuestas automáticas, sin IA**
-(`bot/respuestas.mjs`): reconoce lo que pregunta el cliente y contesta con los datos exactos de la web
-(catálogo con los cambios del panel, precios, costo del delivery según la urbanización, formas de pago,
-horario y preguntas frecuentes) y con la **tasa euro del BCV del día** (DolarAPI, bcv.today, AllRatesToday o
-la página del BCV, en ese orden) para los montos en bolívares. Lo que el equipo escribe en
-**Panel → Asistente** («palabras: respuesta») tiene prioridad. No inventa nada ni confirma pedidos: si no
-entiende, dice que el equipo responde al abrir, y no insiste si el cliente vuelve a escribir algo que no entiende.
+`bot-vps.sh` instala un bot que atiende **WhatsApp** e **Instagram** en el horario del panel (misma hora en
+«Desde» y «Hasta» = todo el día), como el chat de una floristería, **sin IA** (`bot/respuestas.mjs`):
+
+- **Saluda** según la hora («¡Buenas tardes, María! 🌸»), se presenta y muestra un **menú numerado**:
+  catálogo, hacer un pedido, delivery, pagos, tasa del día, personalizados, cuidados, estado del pedido y
+  hablar con una persona. El cliente responde con el número o escribe normal.
+- **Catálogo** con su **tarjeta «Ver catálogo»** (en WhatsApp se toca y abre la web). Al nombrar un ramo
+  envía su **foto** (`public/bot/ramos`, se regeneran con `python3 scripts/fotos-bot.py`) con descripción y
+  precio en $ y Bs. Recomienda ramos por **ocasión** (amor, cumpleaños, mamá, grado, condolencias) o
+  **presupuesto** («tengo $30»).
+- **Comandas** paso a paso: ramo → color → pick-up o delivery (zona con su precio, dirección) → fecha →
+  tarjeta → a nombre de quién → quién recibe → forma de pago → **resumen con total** ($ y Bs) → confirmar,
+  cambiar algo o cancelar. Al confirmar da un **código** (#K7M2) y los datos para pagar; cuando el cliente
+  envía la captura o la referencia, queda «pago por verificar». Se ven y se cambian en **Panel → Asistente →
+  Comandas** (nueva, pago por verificar, confirmada, entregada, cancelada; con nota del equipo).
+- **Lo que no sabe se lo pasa a una persona**: le dice al cliente que el equipo le escribe (en unos minutos
+  si es horario de atención; si no, al abrir), lo pone en **«Esperan a una persona»** del panel y no insiste.
+- **Avisos al equipo**: cada comanda nueva, comprobante o pedido de hablar con una persona llega al chat
+  **«Tú»** (mensajes a ti mismo) del WhatsApp del negocio. Se apagan con `WA_AVISOS=0` en `/etc/ikorart/bot.env`.
+- Delivery por zona, formas de pago con sus datos, **tasa euro del BCV del día** (DolarAPI, bcv.today,
+  AllRatesToday o la página del BCV), horario, cuidados por flor y preguntas frecuentes, todo con los datos
+  exactos de la web y los cambios del panel. Lo que el equipo escribe en **Panel → Asistente**
+  («palabras: respuesta») tiene prioridad.
+
+Los **botones** de verdad (los que muestran algunas empresas) solo existen en la API oficial de WhatsApp
+Business (Meta); con la conexión de «dispositivo vinculado» se usan el menú numerado y la tarjeta de enlace.
 
 **No usa la API de Meta.** Se conecta como lo haría una persona:
 
@@ -173,9 +191,10 @@ Cómo evita parecer un robot:
   inicia conversaciones ni envía nada masivo.
 - Espera a que el cliente termine de escribir (2 a 4 s en WhatsApp), junta sus mensajes y responde una
   vez (unos 5 a 9 s en total en WhatsApp): marca como leído, espera unos segundos, aparece «escribiendo…» un rato acorde al largo y envía.
-- Deja al menos 8 s (WhatsApp) o 45 s (Instagram) entre respuestas, con un máximo de 30 y 12 por hora.
-- Instagram se revisa cada 2 a 5 minutos (al azar), solo chats sin leer y solicitudes de mensaje.
-- No contesta mensajes viejos (de antes del horario) ni más de 8 veces al mismo cliente en 12 horas.
+- Deja al menos 8 s (WhatsApp) o 25 s (Instagram) entre respuestas, con un máximo de 60 y 25 por hora.
+- Instagram se revisa cada 2 a 5 minutos (al azar), solo chats sin leer y solicitudes de mensaje; mientras
+  hay una conversación en curso (un pedido), cada 40 a 75 s durante 10 minutos.
+- No contesta mensajes viejos (de antes del horario) ni más de 60 veces al mismo cliente en 12 horas.
 - Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
 - Si Instagram pide verificación o que vaya más despacio, se detiene solo y lo avisa en el panel.
 
@@ -186,7 +205,7 @@ bash /opt/ikorart/scripts/bot-vps.sh whatsapp 58412…   # …o con un código d
 bash /opt/ikorart/scripts/bot-vps.sh instagram         # vincular Instagram (usuario, contraseña y código)
 bash /opt/ikorart/scripts/bot-vps.sh desvincular whatsapp|instagram
 bash /opt/ikorart/scripts/bot-vps.sh proxy-instagram   # opcional: proxy residencial/móvil para Instagram
-bash /opt/ikorart/scripts/bot-vps.sh probar "¿Tienen girasoles?"
+bash /opt/ikorart/scripts/bot-vps.sh probar "hola" "1" "marquesa" "pedir"   # una charla de prueba
 bash /opt/ikorart/scripts/bot-vps.sh estado | registro
 bash /opt/ikorart/scripts/bot-vps.sh quitar-swap       # opcional: quita el swap de 4 GB que se creó para la IA
 ```

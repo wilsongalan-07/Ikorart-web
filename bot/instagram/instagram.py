@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Ikorart · conector de Instagram del asistente nocturno.
+"""Ikorart · conector de Instagram del asistente.
 
 Entra a la cuenta de Instagram del negocio con usuario y contraseña (una sola vez; la contraseña NO se
 guarda, solo la sesión) y revisa los mensajes directos. No usa la API de Meta: es una conexión NO oficial
 (librería instagrapi) y Instagram puede pedir verificaciones o limitar cuentas que actúen como robots, así
 que este conector va muy despacio a propósito:
   · Solo trabaja dentro del horario del panel. Fuera de él no hace NINGUNA petición a Instagram.
-  · Revisa la bandeja cada 2 a 5 minutos (al azar), solo los chats sin leer y las solicitudes de mensaje.
+  · Revisa la bandeja cada 2 a 5 minutos (al azar), solo los chats sin leer y las solicitudes de mensaje;
+    con una conversación en curso (un pedido paso a paso), cada 40-75 s durante 10 minutos.
   · Solo responde a quien le escribe, en chats de una persona (nunca grupos) y nunca inicia conversaciones.
   · Antes de responder marca como visto, espera y «escribe» un rato acorde al largo del mensaje; deja al
-    menos 45 s entre respuestas y como máximo 12 por hora en total.
+    menos 25 s entre respuestas y como máximo 25 por hora en total.
   · Si alguien del equipo escribió en ese chat en las últimas 12 horas, no se mete.
   · Si Instagram pide verificación o pide esperar, se detiene solo y lo avisa en el panel.
 
@@ -36,9 +37,12 @@ C = {
     "estado": E.get("IG_ESTADO", "/var/lib/ikorart-bot/instagram-estado.json"),
     "proxy": E.get("IG_PROXY", ""),  # opcional: proxy residencial o móvil (http://usuario:clave@host:puerto)
     "revisar": (float(E.get("IG_REVISAR_MIN_S", "120")), float(E.get("IG_REVISAR_MAX_S", "300"))),
-    "silencio": float(E.get("IG_SILENCIO_S", "25")),  # el último mensaje del cliente debe tener esta edad
-    "separacion": float(E.get("IG_SEPARACION_S", "45")),
-    "max_hora": int(E.get("IG_MAX_HORA", "12")),
+    # con una conversación en curso (respondió hace menos de 10 min) revisa más seguido, para que un pedido
+    # paso a paso no tarde una hora
+    "revisar_activo": (float(E.get("IG_ACTIVO_MIN_S", "40")), float(E.get("IG_ACTIVO_MAX_S", "75"))),
+    "silencio": float(E.get("IG_SILENCIO_S", "15")),  # el último mensaje del cliente debe tener esta edad
+    "separacion": float(E.get("IG_SEPARACION_S", "25")),
+    "max_hora": int(E.get("IG_MAX_HORA", "25")),
     "edad_max": float(E.get("IG_EDAD_MAX_MIN", "60")) * 60,
     "pausa_humano": float(E.get("PAUSA_HUMANO_H", "12")) * 3600,
 }
@@ -195,7 +199,8 @@ class Conector:
         self.envios.append(self.ultimo_envio)
         self._escribir()
         try:
-            nucleo("/enviado", {"canal": "instagram", "cliente": cliente, "usuario": usuario, "texto": texto, "mid": mid or None})
+            nucleo("/enviado", {"canal": "instagram", "cliente": cliente, "usuario": usuario, "texto": texto, "mid": mid or None,
+                                "ticket": r.get("ticket")})
         except Exception as e:
             log("enviado:", e)
         log(f"respondió a @{usuario}")
@@ -307,7 +312,8 @@ def servicio():
             conector.revisar()
             fallos = 0
             texto, conectado = f"Conectado. Última revisión: {time.strftime('%H:%M')}.", True
-            proxima_vuelta = time.time() + random.uniform(*C["revisar"])
+            activo = time.time() - conector.ultimo_envio < 600
+            proxima_vuelta = time.time() + random.uniform(*C["revisar_activo" if activo else "revisar"])
         except LoginRequired:
             detenido = "La sesión de Instagram se cerró. Vuelve a vincular: bot-vps.sh instagram"
         except ChallengeError:
