@@ -9,7 +9,7 @@ import { Pagina, Portada } from './sitio'
 import { useRamos } from './ramos'
 import { Instagram } from './Instagram'
 import { registrar } from './metricas'
-import { VETADAS_N, normal } from './jardin'
+import { esOfensivo } from './filtro'
 
 type Resena = { id: number; creado: string; nombre: string; estrellas: number; texto: string; ramo: string | null }
 
@@ -162,8 +162,7 @@ function Lista({ lista }: { lista: Resena[] }) {
 
 /* ---------------------------------------------------------- formulario */
 function revisarTexto(t: string) {
-  const palabras = normal(t).split(/[^a-zñ0-9]+/)
-  if (palabras.some((p) => VETADAS_N.includes(p))) return 'Por favor, escribe la reseña sin groserías.'
+  if (esOfensivo(t)) return 'Por favor, escribe la reseña sin groserías ni insultos.'
   if (/(https?:|www\.)/i.test(t)) return 'Las reseñas no pueden llevar enlaces.'
   return null
 }

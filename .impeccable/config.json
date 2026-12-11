@@ -15,6 +15,11 @@
         "value": "variable\",sans-serif",
         "createdAt": "2026-12-11T02:52:57.325Z",
         "reason": "false positive: fragmento de 'Inter Variable', fuente documentada en DESIGN.md (404.html la carga con @font-face)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument serif",
+        "createdAt": "2026-12-11T04:08:23.984Z"
       }
     ]
   }

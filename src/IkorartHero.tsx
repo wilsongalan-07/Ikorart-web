@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
 import { conectarJardin, jardinCompartido, revisar, sembrar, MAX_LARGO } from './jardin'
+import { esOfensivo } from './filtro'
 import { CATALOGO_URL, Flecha } from './comun'
 import { registrar } from './metricas'
 import logoCrema from './assets/logo-crema.png'
@@ -28,6 +29,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [count, setCount] = useState(0)
   const [draft, setDraft] = useState('')
+  const malo = Boolean(draft.trim()) && esOfensivo(draft)
   const [planted, setPlanted] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
@@ -278,7 +280,8 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         {status !== 'failed' && (
           <form className="rs-form" onSubmit={onPlant}>
             <label htmlFor="rs-memory" className="rs-form__label">
-              {aviso ? <em>{aviso}</em>
+              {malo ? <em>Esa palabra no florece aquí. Prueba con otra más bonita.</em>
+                : aviso ? <em>{aviso}</em>
                 : planted ? <>Sembrada: <em>“{planted}”</em></>
                 : jardinCompartido ? 'Siembra una palabra en la flor de todos' : 'Siembra una dedicatoria'}
             </label>
@@ -290,10 +293,15 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
                 maxLength={MAX_LARGO}
                 autoComplete="off"
                 placeholder="ej. te quiero bonito"
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => { setDraft(e.target.value.slice(0, MAX_LARGO)); if (aviso) setAviso(null) }}
+                aria-invalid={malo || undefined}
+                aria-describedby="rs-cuenta"
                 disabled={status !== 'ready'}
               />
-              <button type="submit" className={draft.trim() ? 'is-ready' : ''} disabled={status !== 'ready'} aria-label="Sembrar dedicatoria">
+              <span id="rs-cuenta" className={`rs-form__cuenta${draft.length >= MAX_LARGO ? ' is-full' : ''}`} aria-live="polite">
+                {draft.length}/{MAX_LARGO}
+              </span>
+              <button type="submit" className={draft.trim() && !malo ? 'is-ready' : ''} disabled={status !== 'ready' || malo} aria-label="Sembrar dedicatoria">
                 Sembrar
               </button>
             </div>

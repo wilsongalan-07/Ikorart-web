@@ -7,33 +7,25 @@
  * dedicatorias solo en este navegador, como antes.
  */
 import { JARDIN } from './ikorart.config'
+import { esOfensivo } from './filtro'
 
 export type Dedicatoria = { id: number; texto: string }
 
 const LOCAL_KEY = 'ikorart:dedicatorias'
 const ULTIMA_KEY = 'ikorart:ultima-siembra'
-export const MAX_LARGO = 40
+export const MAX_LARGO = 30
+/** La flor muestra las palabras más recientes; más no caben sin que se ponga lenta. */
+export const EN_FLOR = 170
 const ESPERA_MS = 8000 // una dedicatoria cada 8 s por visitante
 
 export const jardinCompartido = Boolean(JARDIN.url && JARDIN.clave)
-
-/* Filtro básico: el jardín es público, así que no se siembran insultos ni enlaces. */
-const VETADAS = [
-  'mierda', 'puta', 'puto', 'coño', 'cono', 'verga', 'marico', 'marica', 'mamaguevo', 'mamahuevo',
-  'pendejo', 'pendeja', 'carajo', 'joder', 'gonorrea', 'malparido', 'hijueputa', 'perra', 'zorra',
-  'culo', 'pinga', 'cabron', 'cabrón', 'idiota', 'imbecil', 'imbécil', 'estupido', 'estúpido',
-  'fuck', 'shit', 'bitch', 'nazi',
-]
-export const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-export const VETADAS_N = VETADAS.map(normal)
 
 export function revisar(texto: string): string | null {
   const t = texto.replace(/\s+/g, ' ').trim()
   if (!t) return 'Escribe una palabra o una frase corta.'
   if (t.length > MAX_LARGO) return `Máximo ${MAX_LARGO} caracteres.`
   if (/(https?:|www\.|\.com|@)/i.test(t)) return 'Sin enlaces ni usuarios, solo palabras.'
-  const palabras = normal(t).split(/[^a-zñ0-9]+/)
-  if (palabras.some((p) => VETADAS_N.includes(p))) return 'Esa palabra no florece aquí. Prueba con otra.'
+  if (esOfensivo(t)) return 'Esa palabra no florece aquí. Prueba con otra más bonita.'
   try {
     const ultima = Number(localStorage.getItem(ULTIMA_KEY) || 0)
     if (Date.now() - ultima < ESPERA_MS) return 'Espera un momento antes de sembrar otra.'
@@ -89,7 +81,7 @@ export function conectarJardin(alLlegar: (textos: string[]) => void, alReiniciar
   const ciclo = async () => {
     try {
       if (ultima === 0) {
-        const todas = await pedir(`?select=id,texto&order=id.asc&limit=${JARDIN.limite}`)
+        const todas = (await pedir(`?select=id,texto&order=id.desc&limit=${EN_FLOR}`)).reverse()
         if (!vivo) return
         if (todas.length) {
           primera = todas[0].id

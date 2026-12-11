@@ -119,6 +119,10 @@ export class WordFlower {
   private shape: HTMLImageElement | null = null
   private shapeRect = { x: 0, y: 0, w: 0, h: 0 } // where the mark sits, in CSS px
   private needsDraw = true
+  private activo = performance.now() // último momento con algo cambiando (scroll, puntero, siembra)
+  private impar = false
+  private fade: CanvasGradient | null = null
+  private fadeH = 0
   state: FlowerState = { bloom: 0.5, scatter: 0, morph: 0 }
   color = '248, 230, 210'
   accent = '233, 207, 158' // champán: las palabras sembradas
@@ -150,13 +154,14 @@ export class WordFlower {
   setState(s: Partial<FlowerState>) {
     Object.assign(this.state, s)
     this.needsDraw = true
+    this.activo = performance.now()
   }
 
   resize(w: number, h: number) {
     const isSmall = w < 700
     // cap the backing store at ~4.2M pixels: big 2x screens otherwise paint a 4K canvas every frame
-    const dprMax = Math.min(window.devicePixelRatio || 1, isSmall ? 1.5 : 2)
-    this.dpr = Math.max(1, Math.min(dprMax, Math.sqrt(4.2e6 / Math.max(1, w * h))))
+    const dprMax = Math.min(window.devicePixelRatio || 1, isSmall ? 1.5 : 1.75)
+    this.dpr = Math.max(1, Math.min(dprMax, Math.sqrt(2.6e6 / Math.max(1, w * h))))
     this.sprites.clear()
     this.W = w
     this.H = h
@@ -166,7 +171,7 @@ export class WordFlower {
     this.fontScale = Math.max(0.8, Math.min(1.45, this.scale / 620))
     this.root = { x: w * (isSmall ? 0.52 : 0.54), y: h * 0.99 }
     const fresh = this.particles.length === 0
-    if (fresh) this.build(isSmall ? 0.6 : 1)
+    if (fresh) this.build(0.6) // unas 340 palabras de base en cualquier pantalla
     this.computeMorphTargets()
     if (fresh) {
       // each word starts just below its own spot; staggered delays make the flower draw upwards
@@ -228,6 +233,7 @@ export class WordFlower {
 
   /** Plant a user memory into a random petal; it flies in from (x, y). */
   plant(text: string, from: Vec) {
+    this.activo = performance.now()
     const p = this.plantOne(text, 14)
     if (!p) return
     p.x = from.x
@@ -240,6 +246,7 @@ export class WordFlower {
 
   /** Plant many words at once (the shared garden): they rise softly from below the flower. */
   plantMany(texts: string[]) {
+    this.activo = performance.now()
     let any = false
     for (const t of texts) {
       const p = this.plantOne(t, 11.5)
@@ -262,9 +269,24 @@ export class WordFlower {
     this.needsDraw = true
   }
 
+  /** Tope de palabras: las sembradas van ocupando el lugar de las de base, así la flor no crece sin fin. */
+  static TOPE = 340
+  static BASE_MIN = 170
+
   private plantOne(text: string, size: number) {
     const clean = text.trim().slice(0, 40)
     if (!clean) return null
+    if (this.particles.length >= WordFlower.TOPE) {
+      // quita una palabra de base de la corola (nunca del tallo) para dejarle sitio
+      let base = 0
+      for (const q of this.particles) if (!q.user) base++
+      if (base > WordFlower.BASE_MIN) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const q = this.particles[i]
+          if (!q.user && q.recipe.kind !== 'curve') { this.particles.splice(i, 1); break }
+        }
+      }
+    }
     const r = Math.random()
     const p = this.add({ kind: 'petal', petal: Math.floor(r * PETALS), u: 0.3 + Math.random() * 0.6, v: Math.random() * 1.6 - 0.8, bud: false }, clean, size, true)
     p.delay = 0
@@ -377,6 +399,7 @@ export class WordFlower {
 
   /* ----------------------------------------------------------- pointer */
   setPointer(x: number, y: number, active: boolean) {
+    if (active) this.activo = performance.now()
     this.pointer.x = x
     this.pointer.y = y
     this.pointer.active = active
@@ -385,6 +408,7 @@ export class WordFlower {
 
   burst(x: number, y: number) {
     this.shock = { x, y, t: performance.now() }
+    this.activo = this.shock.t
     this.needsDraw = true
   }
 
@@ -504,7 +528,20 @@ export class WordFlower {
       ctx.globalAlpha = p.alpha * p.tone
       ctx.drawImage(sp.c, -sp.hw, -sp.hh)
     }
+    // desvanecido inferior: el 20 % de abajo se borra en degradado (antes era una máscara CSS)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
+    const h = this.canvas.height
+    if (!this.fade || this.fadeH !== h) {
+      this.fade = ctx.createLinearGradient(0, h * 0.8, 0, h)
+      this.fade.addColorStop(0, 'rgba(0,0,0,0)')
+      this.fade.addColorStop(1, 'rgba(0,0,0,1)')
+      this.fadeH = h
+    }
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = this.fade
+    ctx.fillRect(0, h * 0.8, this.canvas.width, h * 0.2)
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   renderOnce() {
@@ -516,6 +553,13 @@ export class WordFlower {
 
   private loop = (now: number) => {
     if (!this.running) return
+    // en reposo (sin scroll ni puntero) la flor solo se mece: basta con dibujar a 30 cuadros por segundo
+    const reposo = now - this.activo > 1500 && now - this.start > 4000 && !this.pointer.active && !this.shock
+    this.impar = !this.impar
+    if (reposo && this.impar && !this.needsDraw) {
+      this.raf = requestAnimationFrame(this.loop)
+      return
+    }
     if (!this.staticMode || this.needsDraw) {
       this.step(now)
       this.draw()

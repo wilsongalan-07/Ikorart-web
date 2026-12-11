@@ -72,3 +72,13 @@ a seguir la cuenta.
 
 Cada ramo tiene su enlace directo: `catalogo.html#ramo-terciopelo` abre la ficha de ese ramo
 (el botón «Compartir este ramo» de la ficha lo copia).
+
+## Jardín administrable (palabras de la flor)
+
+1. En Supabase abre **SQL Editor → New query**, pega todo `supabase/jardin-panel.sql` y pulsa **Run**.
+   - Limita cada palabra o frase a 30 caracteres.
+   - Rechaza groserías, insultos y contenido sexual en la propia base de datos (la página también los frena al escribir).
+   - Quita de una vez las palabras ofensivas que ya estuvieran sembradas. El resto del jardín queda igual.
+2. En el panel, sección **Jardín**: ves todas las palabras (las ofensivas salen marcadas en rojo), las buscas,
+   borras una con la ✕ o pulsas **Reiniciar jardín** para empezar la flor desde cero.
+3. La flor de la portada muestra unas 340 palabras: las más recientes del jardín ocupan el lugar de las de base.

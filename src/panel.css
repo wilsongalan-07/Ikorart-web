@@ -177,3 +177,24 @@
   .pn-editor__in, .pn-resenas { grid-template-columns: minmax(0, 1fr); }
   .pn-editor__foto > img, .pn-editor__ph { max-width: 220px; }
 }
+
+/* jardín */
+.pn-cifras--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pn-confirma { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; font-size: 14px; color: #f3b8a8; }
+.pn-confirma .ik-btn { min-height: 40px; padding: 0 16px; }
+.pn-btn-peligro { border-color: rgba(243, 184, 168, 0.6); color: #f3b8a8; }
+.pn-btn-peligro:hover { background: rgba(243, 184, 168, 0.12); border-color: #f3b8a8; }
+.pn-buscar { display: grid; gap: 6px; max-width: 360px; margin-bottom: 18px; }
+.pn-buscar span { font: 500 10.5px/1.3 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--rs-cream-soft); }
+.pn-buscar input { min-width: 0; padding: 9px 0; border: 0; border-bottom: 1px solid var(--ik-line-2); background: transparent; color: var(--rs-cream); font: 400 18px/1.3 var(--rs-serif); outline: none; }
+.pn-buscar input:focus { border-bottom-color: var(--ik-champ); }
+.pn-palabras { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pn-palabras li { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 6px 6px 6px 14px; border: 1px solid var(--ik-line); border-radius: 999px; background: rgba(54, 0, 22, 0.5); animation: ik-llegar 0.3s ease both; }
+.pn-palabras li.is-mala { border-color: rgba(243, 184, 168, 0.6); background: rgba(243, 184, 168, 0.1); }
+.pn-palabras__t { font: 400 18px/1.2 var(--rs-serif); overflow-wrap: anywhere; }
+.pn-palabras li.is-mala .pn-palabras__t { color: #f3b8a8; }
+.pn-palabras__f { font-size: 11.5px; color: var(--rs-cream-soft); white-space: nowrap; }
+.pn-palabras__x { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--rs-cream-soft); cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease; }
+.pn-palabras__x:hover { background: rgba(243, 184, 168, 0.16); color: #f3b8a8; }
+.pn-palabras__x:disabled { opacity: 0.4; }
+@media (max-width: 700px) { .pn-cifras--3 { grid-template-columns: minmax(0, 1fr); } .pn-palabras__f { display: none; } }

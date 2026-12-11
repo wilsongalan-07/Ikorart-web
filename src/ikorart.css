@@ -57,14 +57,16 @@ a { color: inherit; }
 .rs-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
   opacity: 0.9;
-  will-change: transform;
+  /* degradado suave en vez de filter: blur(80px): mismo velo, sin repintar un desenfoque enorme */
+  background: radial-gradient(closest-side, var(--c) 0%, color-mix(in srgb, var(--c) 55%, transparent) 45%, transparent 100%);
 }
-.rs-blob--a { width: 60vmax; height: 50vmax; left: -18%; top: -14%; background: #12000a; animation: rs-drift-a 26s ease-in-out infinite alternate; }
-.rs-blob--b { width: 46vmax; height: 58vmax; left: 30%; top: 10%; background: #7a1838; opacity: 0.75; animation: rs-drift-b 32s ease-in-out infinite alternate; }
-.rs-blob--c { width: 44vmax; height: 40vmax; right: -16%; bottom: -10%; background: #6b1a33; opacity: 0.7; animation: rs-drift-c 28s ease-in-out infinite alternate; }
-.rs-blob--d { width: 38vmax; height: 46vmax; left: -12%; bottom: -18%; background: #4d0a26; animation: rs-drift-a 36s ease-in-out infinite alternate-reverse; }
+.rs-blob--a { --c: #12000a; width: 72vmax; height: 62vmax; left: -24%; top: -20%; will-change: auto; }
+.rs-blob--b { --c: #7a1838; width: 58vmax; height: 70vmax; left: 24%; top: 4%; opacity: 0.75; will-change: auto; }
+.rs-blob--c { --c: #6b1a33; width: 56vmax; height: 52vmax; right: -22%; bottom: -16%; opacity: 0.7; will-change: auto; }
+.rs-blob--d { --c: #4d0a26; width: 50vmax; height: 58vmax; left: -18%; bottom: -24%; will-change: auto; }
+/* fondo quieto: las manchas y el grano en movimiento obligaban a recomponer capas enormes en cada cuadro
+   (medido: de 9 a 60 cuadros por segundo). La vida la pone la flor, que se mece. */
 @keyframes rs-drift-a { to { transform: translate3d(8vw, 6vh, 0) scale(1.1); } }
 @keyframes rs-drift-b { to { transform: translate3d(-10vw, -4vh, 0) scale(0.92); } }
 @keyframes rs-drift-c { to { transform: translate3d(-6vw, -8vh, 0) scale(1.12); } }
@@ -81,7 +83,7 @@ a { color: inherit; }
   transition: opacity 1.2s ease;
 }
 [data-status='ready'] .rs-canvas { opacity: 1; }
-.rs-canvas { -webkit-mask-image: linear-gradient(#000 80%, transparent 100%); mask-image: linear-gradient(#000 80%, transparent 100%); }
+/* el borde inferior del canvas se desvanece dentro del propio dibujo (WordFlower.draw): una máscara CSS costaría una pasada extra por cuadro */
 
 .rs-grain {
   position: absolute;
@@ -91,9 +93,7 @@ a { color: inherit; }
   mask-image: linear-gradient(#000 72%, transparent 100%);
   pointer-events: none;
   background-image: var(--rs-grain);
-  will-change: transform;
   opacity: 0.9;
-  animation: rs-grain 0.9s steps(6) infinite;
 }
 @keyframes rs-grain {
   0% { transform: translate(0, 0); }
@@ -1266,3 +1266,9 @@ small.ik-aviso { font-size: 12.5px; }
 @media (max-width: 900px) { .ik-dejar { grid-template-columns: minmax(0, 1fr); } .ik-dejar .ik-pagos__head { position: static; } }
 
 .ik-sec--portada + .ik-pagos::before { display: none; }
+
+/* contador de la siembra */
+.rs-form__cuenta { align-self: center; padding: 0 10px; font: 500 11px/1 var(--rs-sans); letter-spacing: 0.06em; color: rgba(248, 230, 210, 0.45); font-variant-numeric: tabular-nums; transition: color 0.25s ease; }
+.rs-form__cuenta.is-full { color: var(--ik-champ); }
+.rs-form input[aria-invalid] { color: #f3b8a8; }
+.rs-form button:disabled { opacity: 0.5; cursor: not-allowed; }

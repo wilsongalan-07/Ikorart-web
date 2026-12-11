@@ -8,6 +8,7 @@ import { precio } from './ikorart.config'
 import { API, TZ, base, crearPedir, guardarSesion, leerSesion, pedirToken, type Sesion } from './panel-api'
 import { PanelCatalogo } from './PanelCatalogo'
 import { PanelResenas } from './PanelResenas'
+import { PanelJardin } from './PanelJardin'
 import { EXCLUIR_KEY } from './metricas'
 import logoCrema from './assets/logo-crema.png'
 
@@ -227,9 +228,9 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
   const [act, setAct] = useState(0)
   const [verFilas, setVerFilas] = useState(40)
   const dias = PERIODOS.find((p) => p.id === periodo)!.dias
-  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas'>(() => {
+  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas' | 'jardin'>(() => {
     const h = location.hash.slice(1)
-    return h === 'catalogo' || h === 'resenas' ? h : 'metricas'
+    return h === 'catalogo' || h === 'resenas' || h === 'jardin' ? h : 'metricas'
   })
   const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'metricas' ? location.pathname : `#${p}`) }
   const pedir = useMemo(() => crearPedir(sesion, renovar, onSalir), [sesion, renovar, onSalir])
@@ -320,7 +321,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       <header className="pn-top">
         <img src={logoCrema} alt="Ikorart — Estudio Floral" width={1200} height={379} />
         <nav className="pn-tabs" aria-label="Secciones del panel">
-          {([['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas']] as const).map(([id, n]) => (
+          {([['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
             <button key={id} type="button" aria-pressed={pestana === id} onClick={() => irA(id)}>{n}</button>
           ))}
         </nav>
@@ -332,6 +333,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
 
       {pestana === 'catalogo' && <main className="pn-main pn-cambio"><PanelCatalogo pedir={pedir} /></main>}
       {pestana === 'resenas' && <main className="pn-main pn-cambio"><PanelResenas pedir={pedir} /></main>}
+      {pestana === 'jardin' && <main className="pn-main pn-cambio"><PanelJardin pedir={pedir} /></main>}
       {pestana === 'metricas' && <main className="pn-main pn-cambio">
         <div className="pn-head">
           <h1>Métricas del sitio</h1>
