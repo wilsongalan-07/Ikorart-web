@@ -167,19 +167,24 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
           morph: smooth(0.56, 0.92, p),
         })
       }
+      // la historia termina al 88 % del recorrido y el resto es una pausa: el isotipo ya está
+      // formado y quieto cuando la escena se suelta y sube, así no hay tirón al pasar a la sección siguiente
+      const F = 0.88
       const tl = gsap.timeline({ paused: true, defaults: { ease: 'none' } })
-      tl.to(story, { p: 1, duration: 1, onUpdate: () => apply(story.p) }, 0)
+      tl.to(story, { p: 1, duration: F, onUpdate: () => apply(story.p) }, 0)
         .to('.rs-hint', { opacity: 0, duration: 0.05 }, 0)
-        .to('.rs-head', { autoAlpha: 0, y: -30, duration: 0.12 }, 0.38)
-        .to('.rs-count', { opacity: 0, duration: 0.08 }, 0.5)
-        .fromTo('.rs-outro', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.88)
+        .to('.rs-head', { autoAlpha: 0, y: -30, duration: 0.12 * F }, 0.38 * F)
+        .to('.rs-count', { opacity: 0, duration: 0.08 * F }, 0.5 * F)
+        .fromTo('.rs-outro', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.86 * F)
+        .to({}, { duration: 1 - F }, F)
 
       ScrollTrigger.create({
         trigger: track,
         start: 'top top',
         end: 'bottom bottom',
         animation: reduced ? undefined : tl,
-        scrub: reduced ? false : 0.8,
+        // Lenis ya suaviza el desplazamiento: un retraso grande aquí suma una segunda inercia
+        scrub: reduced ? false : 0.35,
         onUpdate(self) {
           if (reduced) {
             const p = self.progress > 0.55 ? 1 : self.progress > 0.25 ? 0.42 : 0
