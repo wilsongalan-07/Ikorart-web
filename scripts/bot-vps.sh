@@ -3,7 +3,7 @@
 #
 # Instala en el VPS:
 #   · 4 GB de swap (memoria de reserva en disco), si no hay.
-#   · Ollama + el modelo (por defecto qwen3:4b), solo en 127.0.0.1, con límite de CPU y memoria.
+#   · Ollama + el modelo (por defecto qwen3:4b-instruct-2507), solo en 127.0.0.1, con límite de CPU y memoria.
 #   · Las tablas del bot en la base de datos (supabase/bot.sql).
 #   · El núcleo del bot (bot/ikorart-bot.mjs) y dos conectores, cada uno como servicio:
 #       WhatsApp  (bot/whatsapp)  se vincula escaneando un QR, como WhatsApp Web.
@@ -36,7 +36,7 @@ USUARIO_BOT=ikorart-bot
 ENV=/etc/ikorart/bot.env
 SUPA=/opt/supabase
 PUERTO=8787
-MODELO_DEF=qwen3:4b
+MODELO_DEF=qwen3:4b-instruct-2507-q4_K_M   # versión sin «pensamiento»: responde directo
 ESTADO_DIR=/var/lib/ikorart-bot
 LIBS=/opt/ikorart-bot                      # dependencias de los conectores (fuera del repo)
 
@@ -139,7 +139,8 @@ configuracion() {
   # restos de la versión con la API de Meta
   sed -i -E '/^(IG_VERIFY_TOKEN|IG_APP_SECRET|IG_TOKEN|GRAPH_VERSION)=/d' "$ENV"
   [ -n "$(env_lee BOT_CLAVE "$ENV")" ] || env_pon BOT_CLAVE "$(aleatorio)" "$ENV"
-  [ -n "$(env_lee MODELO "$ENV")" ] || env_pon MODELO "$MODELO_DEF" "$ENV"
+  # qwen3:4b ahora es la versión que «piensa» en inglés antes de responder: se cambia por la directa
+  case "$(env_lee MODELO "$ENV")" in ""|qwen3:4b) env_pon MODELO "$MODELO_DEF" "$ENV" ;; esac
   env_pon PUERTO "$PUERTO" "$ENV"
   env_pon SUPABASE_URL "http://127.0.0.1:8000" "$ENV"
   env_pon SUPABASE_SERVICE_KEY "$(env_lee SERVICE_ROLE_KEY "$SUPA/.env")" "$ENV"

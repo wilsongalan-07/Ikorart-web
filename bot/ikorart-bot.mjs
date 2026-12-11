@@ -19,7 +19,7 @@ const C = {
   puerto: Number(E.PUERTO || 8787),
   clave: E.BOT_CLAVE || '',                     // la usan los conectores para hablar con el núcleo
   ollama: (E.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
-  modelo: E.MODELO || 'qwen3:4b',
+  modelo: E.MODELO || 'qwen3:4b-instruct-2507-q4_K_M',
   supa: (E.SUPABASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
   supaClave: E.SUPABASE_SERVICE_KEY || '',
   datos: E.DATOS || '/var/www/ikorart/actual/.bot/datos.json',
@@ -148,7 +148,9 @@ export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
 
 /* ------------------------------------------------------------------ IA local */
 export function limpiar(t) {
-  let s = String(t || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/[*_#`]+/g, '').trim()
+  let s = String(t || '')
+  if (s.includes('</think>')) s = s.slice(s.lastIndexOf('</think>') + 8)   // modelos que «piensan» antes de responder
+  s = s.replace(/<think>[\s\S]*/gi, '').replace(/[*_#`]+/g, '').trim()
   if (s.length > 900) { const corte = s.slice(0, 900); s = corte.slice(0, Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('? '), 600) + 1) }
   return s
 }
