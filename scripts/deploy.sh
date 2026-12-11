@@ -27,9 +27,18 @@ if [ -r /etc/ikorart/deploy.env ]; then
   done < /etc/ikorart/deploy.env
 fi
 
+# datos públicos para construir la web (los escribe supabase-vps.sh): solo estas dos variables
+if [ -r /etc/ikorart/web.env ]; then
+  while IFS='=' read -r k v; do
+    case "$k" in VITE_SUPABASE_URL|VITE_SUPABASE_ANON) export "$k=$v" ;; esac
+  done < /etc/ikorart/web.env
+fi
+
 orden="${1:-${SSH_ORIGINAL_COMMAND:-publicar}}"
 dice() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
+# huella de web.env: si cambia la clave o la URL, hay que reconstruir
+huella_env() { { cat /etc/ikorart/web.env 2>/dev/null || true; } | sha256sum | cut -c1-8; }
 versiones() { find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort -r; }
 actual() { basename "$(readlink -f "$WEB" 2>/dev/null)" 2>/dev/null || true; }
 
@@ -54,7 +63,16 @@ case "$orden" in
     dice "Listo: volvimos a $prev (antes estaba $cur)."
     exit 0 ;;
   publicar) ;;
-  *) echo "Orden desconocida: $orden (usa publicar, volver o estado)"; exit 2 ;;
+  revisar)
+    # lo usa el temporizador cada pocos minutos: publica solo si main o web.env cambiaron
+    exec 9>"$LOCK"; flock -n 9 || exit 0
+    git -C "$APP" fetch --quiet --prune origin "$RAMA"
+    quiero="$(git -C "$APP" rev-parse --short "origin/$RAMA")-$(huella_env)"
+    [ "$quiero" = "$(cat "$RELEASES/.firma" 2>/dev/null)" ] && exit 0
+    flock -u 9; exec 9>&-
+    dice "Hay cambios en $RAMA: publicando."
+    ;;
+  *) echo "Orden desconocida: $orden (usa publicar, volver, estado o revisar)"; exit 2 ;;
 esac
 
 exec 9>"$LOCK"; flock -n 9 || { dice "Hay otra publicación en curso."; exit 1; }
@@ -83,6 +101,7 @@ mkdir "$dest"
 cp -a dist/. "$dest/"
 chmod -R a+rX "$dest"
 cambiar_a "$dest"
+printf '%s-%s\n' "$ver" "$(huella_env)" > "$RELEASES/.firma"
 dice "Publicada la versión $ver."
 
 # se guardan las últimas GUARDAR versiones para poder volver atrás
