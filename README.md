@@ -36,4 +36,4 @@ npm run build    # genera la carpeta dist/
 
 - `panel.html`: métricas privadas (no enlazado, sin indexar, con contraseña). Ver `supabase/LEEME.md`.
 - `404.html`: página de error con enlaces al inicio y al catálogo.
-- Últimas publicaciones de Instagram: pega la URL del feed de Behold en `INSTAGRAM_FEED` (`src/ikorart.config.ts`).
+- Últimas publicaciones de Instagram: guardadas en `src/instagram-posts.ts` y `src/assets/instagram/`.

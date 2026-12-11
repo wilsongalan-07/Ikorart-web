@@ -1,14 +1,15 @@
 /**
  * Últimas publicaciones de Instagram, actualizadas solas.
  *
- * Usa un feed JSON de Behold (behold.so), que se conecta a la cuenta y entrega las fotos
- * recientes sin exponer ninguna clave. Se carga solo cuando la sección se acerca a la pantalla
- * y se guarda una hora en el navegador, para no frenar la página.
- * Sin feed configurado se muestra una invitación a seguir la cuenta.
+ * Por defecto muestra las publicaciones guardadas en src/instagram-posts.ts (fotos dentro de la
+ * página, se actualizan leyendo la cuenta con Composio). Opcional: con un feed JSON en
+ * INSTAGRAM_FEED se cargan en vivo cuando la sección se acerca a la pantalla (caché de una hora);
+ * si el feed falla, se vuelve a las guardadas.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Flecha } from './comun'
 import { registrar } from './metricas'
+import { POSTS_INSTAGRAM } from './instagram-posts'
 
 type Post = { id: string; enlace: string; img: string; texto: string; video: boolean }
 
@@ -57,7 +58,8 @@ function leerCache(feed: string): Post[] | null {
 
 export function Instagram({ feed, usuario, enlace }: { feed: string; usuario: string; enlace: string }) {
   const ref = useRef<HTMLElement>(null)
-  const [posts, setPosts] = useState<Post[] | null>(() => (feed ? leerCache(feed) : null))
+  const guardadas: Post[] = POSTS_INSTAGRAM.map((p) => ({ id: p.id, enlace: p.enlace, img: p.img, texto: p.texto, video: p.video }))
+  const [posts, setPosts] = useState<Post[] | null>(() => (feed ? leerCache(feed) : guardadas))
   const [cerca, setCerca] = useState(false)
 
   // espera a que la sección esté cerca de la pantalla antes de pedir nada
@@ -80,7 +82,7 @@ export function Instagram({ feed, usuario, enlace }: { feed: string; usuario: st
         setPosts(lista)
         try { localStorage.setItem(CACHE_KEY, JSON.stringify({ feed, t: Date.now(), posts: lista })) } catch { /* nada */ }
       })
-      .catch(() => { if (!ctrl.signal.aborted) setPosts([]) })
+      .catch(() => { if (!ctrl.signal.aborted) setPosts(guardadas) })
     return () => ctrl.abort()
   }, [feed, cerca, posts])
 
@@ -97,7 +99,7 @@ export function Instagram({ feed, usuario, enlace }: { feed: string; usuario: st
         <h2 id="ig-t" className="ik-h2">Recién salidos del estudio</h2>
         <p className="ik-lead">
           {conFotos
-            ? 'Nuestras últimas publicaciones en Instagram, al día.'
+            ? 'Nuestras publicaciones más recientes en Instagram.'
             : 'Ramos nuevos, entregas y detalles de cada semana en nuestro Instagram.'}
         </p>
         {conFotos && seguir}

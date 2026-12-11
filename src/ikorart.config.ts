@@ -234,9 +234,8 @@ export const horarioTexto = `${HORARIO.abre} a ${HORARIO.cierra}`
 export const ANTICIPACION_DIAS = 1
 
 /**
- * Últimas publicaciones de Instagram. Pega aquí la URL del feed JSON de Behold
- * (behold.so → New feed → Instagram → JSON, ej. https://feeds.behold.so/AbCdEf123).
- * Vacío = se muestra una invitación a seguir la cuenta, sin fotos.
+ * Últimas publicaciones de Instagram: por defecto se usan las guardadas en src/instagram-posts.ts.
+ * Opcional: URL de un feed JSON en vivo (formato Behold o lista de publicaciones). Vacío = guardadas.
  */
 export const INSTAGRAM_FEED = ''
 
