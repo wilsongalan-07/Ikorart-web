@@ -1,7 +1,7 @@
 name: Publicar en el VPS
 
 # Solo corre si en GitHub → Settings → Secrets and variables → Actions → Variables
-# existe PUBLICAR_EN_VPS = true. Mientras no exista, la web sigue en GitHub Pages.
+# existe PUBLICAR_EN_VPS = true. No hace falta: el VPS ya publica solo cada 5 minutos (ikorart-revisar).
 on:
   push:
     branches: [main]

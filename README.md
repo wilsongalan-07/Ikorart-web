@@ -15,9 +15,8 @@ Dos páginas:
 
 Página publicada: https://ikorart.com/
 
-Para que cada cambio en `main` se publique solo, en Settings → Pages → Source debe estar
-seleccionado **GitHub Actions** (ver `.github/workflows/pages.yml`). La rama `gh-pages`
-contiene una copia compilada que se usa si Source está en "Deploy from a branch".
+La web vive en el VPS. Cada cambio que llega a `main` se publica solo en unos 5 minutos
+(temporizador `ikorart-revisar` en el servidor). Detalles en `scripts/LEEME-VPS.md`.
 
 ## Editar datos
 
