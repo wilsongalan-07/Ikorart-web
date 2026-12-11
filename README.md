@@ -33,6 +33,6 @@ npm run build    # genera la carpeta dist/
 
 ## Extras
 
-- `panel.html`: métricas privadas (no enlazado, sin indexar, con contraseña). Ver `supabase/LEEME.md`.
+- `panel.html`: panel privado, servido solo en https://panel.ikorart.com (en ikorart.com da 404). Sin indexar y con contraseña.
 - `404.html`: página de error con enlaces al inicio y al catálogo.
 - Últimas publicaciones de Instagram: guardadas en `src/instagram-posts.ts` y `src/assets/instagram/`.

@@ -1,4 +1,4 @@
 User-agent: *
-Disallow: /panel
+Disallow:
 
 Sitemap: https://ikorart.com/sitemap.xml

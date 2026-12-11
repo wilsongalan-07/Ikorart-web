@@ -3,9 +3,9 @@
  * Guarda en la tabla `ramos_web`; las fotos van a la carpeta pública `ramos` de Supabase Storage.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { CATEGORIAS, RAMOS, precio, type Categoria } from './ikorart.config'
+import { CATEGORIAS, JARDIN, RAMOS, precio, type Categoria } from './ikorart.config'
 import type { FilaRamo } from './ramos'
-import { API, errorSupabase, type Pedir } from './panel-api'
+import { errorSupabase, type Pedir } from './panel-api'
 import isotipoCrema from './assets/isotipo-crema.png'
 
 const BASE = new Map(RAMOS.map((r) => [r.id, r]))
@@ -78,7 +78,8 @@ function Editor({ item, existentes, onGuardar, onCerrar, pedir }: {
       const ruta = `${slug(f.nombre || f.id)}-${Date.now().toString(36)}.webp`
       const r = await pedir(`/storage/v1/object/ramos/${ruta}`, { method: 'POST', headers: { 'Content-Type': 'image/webp', 'x-upsert': 'true' }, body: blob })
       if (!r.ok) throw new Error(await errorSupabase(r, 'ramos'))
-      cambiar('foto', `${API}/storage/v1/object/public/ramos/${ruta}`)
+      // la dirección pública de la foto es la de la web (ikorart.com), no la del panel
+      cambiar('foto', `${JARDIN.url}/storage/v1/object/public/ramos/${ruta}`)
     } catch (e) {
       setError((e as Error).message || 'No se pudo subir la foto.')
     } finally {

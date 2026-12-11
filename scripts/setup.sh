@@ -170,7 +170,8 @@ add_header X-Frame-Options "SAMEORIGIN" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
 EOF
-cat > /etc/nginx/snippets/ikorart-sitio.conf <<EOF
+# lo común a la web y al panel: archivos, API de la base de datos y certificados
+cat > /etc/nginx/snippets/ikorart-base.conf <<EOF
 root $WEB;
 index index.html;
 charset utf-8;
@@ -180,8 +181,6 @@ gzip on;
 gzip_vary on;
 gzip_min_length 1024;
 gzip_types text/css application/javascript application/json image/svg+xml application/manifest+json text/plain text/xml application/xml;
-
-error_page 404 /404.html;
 
 # API de la base de datos (Supabase en este servidor); la escribe supabase-vps.sh
 include /etc/nginx/snippets/ikorart-api*.conf;
@@ -200,12 +199,20 @@ location ^~ /fonts/ {
   add_header Cache-Control "public, max-age=2592000" always;
   try_files \$uri =404;
 }
-# páginas: siempre se revisa si hay versión nueva
-location / {
+EOF
+# la web pública (ikorart.com): el panel NO está aquí
+cat > /etc/nginx/snippets/ikorart-sitio.conf <<EOF
+include snippets/ikorart-base.conf;
+error_page 404 /404.html;
+# la página de error se sirve tal cual (sin pasar por las redirecciones de abajo)
+location = /404.html {
+  internal;
   include snippets/ikorart-cabeceras.conf;
   add_header Cache-Control "no-cache" always;
-  try_files \$uri \$uri.html \$uri/ =404;
 }
+
+# el panel vive solo en panel.$DOMINIO: aquí no existe
+location ~ ^/panel(\\.html)?/?\$ { return 404; }
 # direcciones limpias: /catalogo.html → /catalogo (y /index.html → /). Se mira la dirección que pidió
 # el visitante (\$request_uri), así la página 404 interna sigue funcionando.
 location ~ \\.html\$ {
@@ -215,12 +222,36 @@ location ~ \\.html\$ {
   if (\$request_uri ~ "^/([^?]+)\\.html(\\?.*)?\$") { return 301 /\$1\$2; }
   try_files \$uri =404;
 }
-# el panel no se indexa en buscadores
-location ~ ^/panel(\\.html)?$ {
+# páginas: siempre se revisa si hay versión nueva
+location / {
   include snippets/ikorart-cabeceras.conf;
   add_header Cache-Control "no-cache" always;
+  try_files \$uri \$uri.html \$uri/ =404;
+}
+EOF
+# el panel privado (panel.$DOMINIO): solo el panel, fuera de los buscadores
+cat > /etc/nginx/snippets/ikorart-panel.conf <<EOF
+include snippets/ikorart-base.conf;
+
+location = /robots.txt {
+  default_type text/plain;
   add_header X-Robots-Tag "noindex, nofollow" always;
+  return 200 "User-agent: *\\nDisallow: /\\n";
+}
+location = / {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "no-cache" always;
+  add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
   try_files /panel.html =404;
+}
+# las páginas de la web pública no se sirven aquí; /panel o /panel.html llevan a la portada del panel
+location ~ ^/panel(\\.html)?/?\$ { return 301 /; }
+location ~ \\.html\$ { return 404; }
+# íconos y demás archivos sueltos
+location / {
+  include snippets/ikorart-cabeceras.conf;
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  try_files \$uri =404;
 }
 EOF
 
@@ -228,6 +259,8 @@ cert="/etc/letsencrypt/live/$DOMINIO/fullchain.pem"
 # escucha también en IPv6 solo si el servidor lo tiene (si no, Nginx no arrancaría)
 v6() { [ -s /proc/net/if_inet6 ] && echo "  listen [::]:$1;"; return 0; }
 conf=/etc/nginx/sites-available/ikorart.conf
+PANEL="panel.$DOMINIO"
+cert_tiene() { [ -f "$cert" ] && openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | grep -Eq "DNS:$1(,|\$| )"; }
 
 escribir_http() {
   cat > "$conf" <<EOF
@@ -271,6 +304,28 @@ $(v6 "443 ssl http2 default_server")
   include snippets/ikorart-sitio.conf;
 }
 EOF
+  # el panel, solo si el certificado ya incluye panel.DOMINIO (si no, el navegador daría error)
+  if cert_tiene "$PANEL"; then
+    cat >> "$conf" <<EOF
+server {
+  listen 80;
+$(v6 "80")
+  server_name $PANEL;
+  server_tokens off;
+  location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }
+  location / { return 301 https://$PANEL\$request_uri; }
+}
+server {
+  listen 443 ssl http2;
+$(v6 "443 ssl http2")
+  server_name $PANEL;
+  ssl_certificate     /etc/letsencrypt/live/$DOMINIO/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/$DOMINIO/privkey.pem;
+  include snippets/ikorart-tls.conf;
+  include snippets/ikorart-panel.conf;
+}
+EOF
+  fi
 }
 cat > /etc/nginx/snippets/ikorart-tls.conf <<'EOF'
 ssl_protocols TLSv1.2 TLSv1.3;
@@ -295,7 +350,8 @@ if [ ! -f "$cert" ]; then
   if [ -n "$mi_ip" ] && [ "$a" = "$mi_ip" ] && [ "$w" = "$mi_ip" ]; then
     correo=(--register-unsafely-without-email)
     [ -n "$CERTBOT_EMAIL" ] && correo=(--email "$CERTBOT_EMAIL" --no-eff-email)
-    certbot certonly --webroot -w "$ACME" -d "$DOMINIO" -d "www.$DOMINIO" \
+    extra=(); [ "$(ip_de "$PANEL")" = "$mi_ip" ] && extra=(-d "$PANEL")
+    certbot certonly --webroot -w "$ACME" -d "$DOMINIO" -d "www.$DOMINIO" "${extra[@]}" \
       --agree-tos --non-interactive "${correo[@]}" \
       --deploy-hook "systemctl reload nginx"
     escribir_https
@@ -307,6 +363,26 @@ if [ ! -f "$cert" ]; then
     echo "       Cuando el DNS apunte a ${mi_ip:-este servidor}, vuelve a ejecutar este script para activar HTTPS."
   fi
 fi
+# panel.DOMINIO: se añade al certificado en cuanto su DNS apunta a este servidor
+if [ -f "$cert" ] && ! cert_tiene "$PANEL"; then
+  p="$(ip_de "$PANEL")"
+  if [ -n "$mi_ip" ] && [ "$p" = "$mi_ip" ]; then
+    correo=(--register-unsafely-without-email)
+    [ -n "$CERTBOT_EMAIL" ] && correo=(--email "$CERTBOT_EMAIL" --no-eff-email)
+    certbot certonly --webroot -w "$ACME" --cert-name "$DOMINIO" --expand \
+      -d "$DOMINIO" -d "www.$DOMINIO" -d "$PANEL" \
+      --agree-tos --non-interactive "${correo[@]}" \
+      --deploy-hook "systemctl reload nginx"
+    # la VPN IKEv2 usa el mismo certificado
+    [ -x /etc/letsencrypt/renewal-hooks/deploy/ikorart-vpn.sh ] && /etc/letsencrypt/renewal-hooks/deploy/ikorart-vpn.sh
+    escribir_https
+    nginx -t && systemctl reload nginx
+  else
+    echo "AVISO: el panel aún no está en https://$PANEL : falta en el DNS un registro A «panel» → ${mi_ip:-IP-del-servidor} (ahora: ${p:-nada})."
+    echo "       Cuando lo pongas, vuelve a ejecutar este script."
+  fi
+fi
+cert_tiene "$PANEL" && echo "Panel: https://$PANEL"
 systemctl enable --now certbot.timer >/dev/null 2>&1 || true
 
 # --------------------------------------------------------------- 8. clave de despliegue

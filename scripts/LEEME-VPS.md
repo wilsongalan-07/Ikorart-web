@@ -130,3 +130,15 @@ Seguridad:
   WireGuard en `/etc/wireguard`. Todo es solo de root; no se copia en el chat ni en el repo.
 - El certificado se renueva solo: certbot lo copia a la VPN con un gancho.
 - Si `ssh-solo-vpn` te deja fuera: consola VNC del panel de Contabo → `bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto`.
+
+## Panel en panel.ikorart.com
+
+El panel ya no está en ikorart.com: solo en **https://panel.ikorart.com** (mismo correo y contraseña).
+En ikorart.com, `/panel` da «página no encontrada». El panel habla con la base de datos por su propio
+dominio, y las fotos que subes siguen apareciendo en la web con la dirección de ikorart.com.
+
+Para activarlo:
+1. En el DNS del dominio, añade un registro **A**: nombre `panel`, valor `85.208.159.174`.
+2. Cuando se propague (`getent hosts panel.ikorart.com` muestra la IP), ejecuta en el VPS:
+   `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
+   El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
