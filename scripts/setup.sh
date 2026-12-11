@@ -98,7 +98,13 @@ PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 MaxAuthTries 4
 EOF
-  sshd -t
+  # Ubuntu 24.04 (ssh por socket) no crea /run/sshd hasta la primera conexión y sshd -t lo exige
+  install -d -m 0755 /run/sshd
+  if ! sshd -t; then
+    rm -f /etc/ssh/sshd_config.d/10-ikorart.conf
+    echo "ERROR: la configuración de SSH no es válida; se deja como estaba." >&2
+    exit 1
+  fi
   # Ubuntu 24.04 arranca ssh por socket: reiniciar no corta la sesión abierta
   systemctl try-reload-or-restart ssh.service 2>/dev/null || systemctl try-reload-or-restart sshd.service 2>/dev/null || true
   echo "SSH: contraseñas desactivadas; solo clave."
