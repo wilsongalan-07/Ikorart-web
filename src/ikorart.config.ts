@@ -220,7 +220,7 @@ const COLECCION: Ramo[] = [
 /** Siempre de menor a mayor precio, aunque se edite el orden de arriba. */
 export const RAMOS: Ramo[] = [...COLECCION].sort((a, b) => a.precio - b.precio)
 
-export const precio = (n: number) => `${n}$`
+export const precio = (n: number) => `$${n}`
 
 /** Otros servicios que se cotizan por WhatsApp. */
 export const SERVICIOS = ['Arreglos en caja', 'Bodas y eventos', 'Fechas especiales'] as const

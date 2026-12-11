@@ -168,7 +168,7 @@ El único círculo es el botón de cerrar la ficha. Las fotos de los ramos siemp
 - **Enlace de texto:** versalitas con subrayado de 1px que se dibuja al pasar el cursor.
 
 ### Cards / Containers
-- **Ramo:** con marco de 1px y esquinas de 22px. Foto 4:5 con el precio en píldora crema sobre la foto, fila con nombre (serif), fila con flores y monto en Bs
+- **Ramo:** con marco de 1px y esquinas de 22px. Foto 4:5 con el precio en píldora vino con letra champán, abajo a la derecha de la foto, fila con nombre (serif), fila con flores y monto en Bs
   separada por un filete, y el enlace "Pedir este ramo".
 - **Panel:** vino profundo con filete de 1px, sin esquinas; para el pedido y la calculadora.
 
