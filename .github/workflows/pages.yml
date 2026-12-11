@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # Se apaga solo cuando la web pasa al VPS (variable PUBLICAR_EN_VPS = true).
+    if: vars.PUBLICAR_EN_VPS != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

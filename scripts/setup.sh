@@ -1,0 +1,311 @@
+#!/usr/bin/env bash
+# Ikorart · prepara un VPS Ubuntu (22.04 o 24.04) para servir ikorart.com.
+#
+# Se puede ejecutar las veces que haga falta: cada paso revisa lo que ya está hecho.
+# Uso (como root):
+#   bash setup.sh
+# Ajustes opcionales (variables de entorno o el archivo /etc/ikorart/setup.env):
+#   DOMINIO=ikorart.com      dominio principal (www.DOMINIO redirige a él)
+#   RAMA=main                rama del repo que se publica
+#   CERTBOT_EMAIL=...        correo para avisos de Let's Encrypt (opcional)
+#   REPO=https://github.com/wilsongalan-07/Ikorart-web.git
+#
+# Qué hace:
+#   1. Actualiza el sistema y activa las actualizaciones de seguridad automáticas.
+#   2. Firewall (UFW): solo 22, 80 y 443. fail2ban para SSH.
+#   3. SSH solo con clave (y solo si ya hay una clave cargada, para no dejarte fuera).
+#   4. Nginx, Node 22 y certbot.
+#   5. Usuario «ikorart», clona el repo en /opt/ikorart, construye y publica en /var/www/ikorart.
+#   6. Nginx para DOMINIO y www con HTTPS de Let's Encrypt (cuando el DNS ya apunta a este servidor).
+#   7. Clave de despliegue para GitHub Actions, que solo puede ejecutar la publicación.
+# No imprime ni guarda contraseñas ni claves privadas.
+set -Eeuo pipefail
+trap 'echo "ERROR en la línea $LINENO. Revisa el mensaje de arriba." >&2' ERR
+
+[ "$(id -u)" -eq 0 ] || { echo "Ejecuta este script como root." >&2; exit 1; }
+# shellcheck disable=SC1091
+. /etc/os-release
+[ "${ID:-}" = ubuntu ] || { echo "Este script es para Ubuntu (encontré: ${ID:-desconocido})." >&2; exit 1; }
+
+install -d -m 700 /etc/ikorart
+if [ -r /etc/ikorart/setup.env ]; then
+  # shellcheck disable=SC1091
+  set -a; . /etc/ikorart/setup.env; set +a
+fi
+DOMINIO="${DOMINIO:-ikorart.com}"
+RAMA="${RAMA:-main}"
+REPO="${REPO:-https://github.com/wilsongalan-07/Ikorart-web.git}"
+CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
+USUARIO=ikorart
+APP=/opt/ikorart
+RELEASES=/var/www/ikorart-releases
+WEB=/var/www/ikorart
+ACME=/var/www/acme
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS_RAW="${SCRIPTS_RAW:-https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/${SCRIPTS_REF:-dominio-ikorart}/scripts}"
+
+paso() { printf '\n== %s\n' "$*"; }
+export DEBIAN_FRONTEND=noninteractive
+APT=(apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+
+# --------------------------------------------------------------- 1. sistema
+paso "1/8 Actualizando el sistema"
+"${APT[@]}" update -q
+"${APT[@]}" upgrade -q
+"${APT[@]}" install -q ca-certificates curl gnupg git rsync ufw fail2ban python3-systemd \
+  nginx certbot unattended-upgrades
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+EOF
+
+# --------------------------------------------------------------- 2. firewall y fail2ban
+paso "2/8 Firewall (22, 80, 443) y fail2ban"
+ufw default deny incoming >/dev/null
+ufw default allow outgoing >/dev/null
+ufw allow 22/tcp comment 'SSH' >/dev/null
+ufw allow 80/tcp comment 'HTTP' >/dev/null
+ufw allow 443/tcp comment 'HTTPS' >/dev/null
+ufw --force enable >/dev/null
+ufw status verbose | sed -n '1,20p'
+
+cat > /etc/fail2ban/jail.d/ikorart.local <<'EOF'
+[sshd]
+enabled  = true
+backend  = systemd
+maxretry = 5
+findtime = 10m
+bantime  = 1h
+EOF
+systemctl enable --now fail2ban >/dev/null
+systemctl restart fail2ban
+
+# --------------------------------------------------------------- 3. SSH solo con clave
+paso "3/8 SSH"
+hay_clave=no
+for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+  [ -f "$f" ] || continue
+  [ "$f" = "/home/$USUARIO/.ssh/authorized_keys" ] && continue   # la clave de despliegue no sirve para entrar
+  if grep -qE '^(ssh-(ed25519|rsa)|ecdsa-sha2-|sk-)' "$f"; then hay_clave=si; fi
+done
+if [ "$hay_clave" = si ]; then
+  cat > /etc/ssh/sshd_config.d/10-ikorart.conf <<'EOF'
+# Ikorart: solo se entra con clave SSH (escrito por setup.sh)
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+MaxAuthTries 4
+EOF
+  sshd -t
+  # Ubuntu 24.04 arranca ssh por socket: reiniciar no corta la sesión abierta
+  systemctl try-reload-or-restart ssh.service 2>/dev/null || systemctl try-reload-or-restart sshd.service 2>/dev/null || true
+  echo "SSH: contraseñas desactivadas; solo clave."
+else
+  echo "AVISO: no hay ninguna clave SSH en /root/.ssh/authorized_keys."
+  echo "       NO se desactivan las contraseñas para no dejarte fuera. Carga tu clave y vuelve a ejecutar."
+fi
+
+# --------------------------------------------------------------- 4. Node 22
+paso "4/8 Node 22"
+if ! node -v 2>/dev/null | grep -q '^v22\.'; then
+  install -d -m 755 /etc/apt/keyrings
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
+    > /etc/apt/sources.list.d/nodesource.list
+  "${APT[@]}" update -q
+  "${APT[@]}" install -q nodejs
+fi
+node -v
+
+# --------------------------------------------------------------- 5. usuario, carpetas y repo
+paso "5/8 Usuario $USUARIO y repo"
+id -u "$USUARIO" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/home/$USUARIO" --shell /bin/bash "$USUARIO"
+install -d -o "$USUARIO" -g "$USUARIO" -m 755 "$APP" "$RELEASES"
+install -d -m 755 "$ACME" /var/www
+install -d -o "$USUARIO" -g "$USUARIO" -m 750 /var/log/ikorart
+printf 'RAMA=%s\n' "$RAMA" > /etc/ikorart/deploy.env
+chmod 644 /etc/ikorart/deploy.env
+chmod 711 /etc/ikorart   # el usuario ikorart puede leer deploy.env, pero no listar ni leer lo demás
+
+# deploy.sh: el que viene junto a este script; si no está, se descarga del repo
+if [ -f "$AQUI/deploy.sh" ]; then
+  install -o root -g root -m 755 "$AQUI/deploy.sh" /usr/local/bin/ikorart-deploy
+else
+  curl -fsSL "$SCRIPTS_RAW/deploy.sh" -o /tmp/ikorart-deploy.sh
+  install -o root -g root -m 755 /tmp/ikorart-deploy.sh /usr/local/bin/ikorart-deploy
+  rm -f /tmp/ikorart-deploy.sh
+fi
+
+if [ ! -d "$APP/.git" ]; then
+  sudo -u "$USUARIO" git clone --quiet --branch "$RAMA" "$REPO" "$APP"
+else
+  sudo -u "$USUARIO" git -C "$APP" remote set-url origin "$REPO"
+fi
+
+# --------------------------------------------------------------- 6. primera publicación
+paso "6/8 Construyendo y publicando la web"
+sudo -u "$USUARIO" -H /usr/local/bin/ikorart-deploy publicar 2>&1 | tee -a /var/log/ikorart/deploy.log
+
+# --------------------------------------------------------------- 7. Nginx y HTTPS
+paso "7/8 Nginx y HTTPS para $DOMINIO"
+cat > /etc/nginx/snippets/ikorart-cabeceras.conf <<'EOF'
+# Cabeceras de seguridad (se repiten en cada location que agregue cabeceras propias)
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+EOF
+cat > /etc/nginx/snippets/ikorart-sitio.conf <<EOF
+root $WEB;
+index index.html;
+charset utf-8;
+server_tokens off;
+
+gzip on;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_types text/css application/javascript application/json image/svg+xml application/manifest+json text/plain text/xml application/xml;
+
+error_page 404 /404.html;
+
+location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }
+location ~ /\\.(?!well-known) { deny all; }
+
+# archivos con huella en el nombre: se guardan un año
+location ^~ /assets/ {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "public, max-age=31536000, immutable" always;
+  try_files \$uri =404;
+}
+location ^~ /fonts/ {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "public, max-age=2592000" always;
+  try_files \$uri =404;
+}
+# páginas: siempre se revisa si hay versión nueva
+location / {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "no-cache" always;
+  try_files \$uri \$uri.html \$uri/ =404;
+}
+# el panel no se indexa en buscadores (con o sin .html)
+location ~ ^/panel(\\.html)?$ {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "no-cache" always;
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  try_files /panel.html =404;
+}
+EOF
+
+cert="/etc/letsencrypt/live/$DOMINIO/fullchain.pem"
+# escucha también en IPv6 solo si el servidor lo tiene (si no, Nginx no arrancaría)
+v6() { [ -s /proc/net/if_inet6 ] && echo "  listen [::]:$1;"; return 0; }
+conf=/etc/nginx/sites-available/ikorart.conf
+
+escribir_http() {
+  cat > "$conf" <<EOF
+# Ikorart (escrito por setup.sh): solo HTTP mientras no hay certificado
+server {
+  listen 80 default_server;
+$(v6 "80 default_server")
+  server_name $DOMINIO www.$DOMINIO _;
+  include snippets/ikorart-sitio.conf;
+}
+EOF
+}
+escribir_https() {
+  cat > "$conf" <<EOF
+# Ikorart (escrito por setup.sh)
+server {
+  listen 80 default_server;
+$(v6 "80 default_server")
+  server_name $DOMINIO www.$DOMINIO _;
+  server_tokens off;
+  location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }
+  location / { return 301 https://$DOMINIO\$request_uri; }
+}
+server {
+  listen 443 ssl http2;
+$(v6 "443 ssl http2")
+  server_name www.$DOMINIO;
+  ssl_certificate     /etc/letsencrypt/live/$DOMINIO/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/$DOMINIO/privkey.pem;
+  include snippets/ikorart-tls.conf;
+  server_tokens off;
+  return 301 https://$DOMINIO\$request_uri;
+}
+server {
+  listen 443 ssl http2 default_server;
+$(v6 "443 ssl http2 default_server")
+  server_name $DOMINIO;
+  ssl_certificate     /etc/letsencrypt/live/$DOMINIO/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/$DOMINIO/privkey.pem;
+  include snippets/ikorart-tls.conf;
+  include snippets/ikorart-sitio.conf;
+}
+EOF
+}
+cat > /etc/nginx/snippets/ikorart-tls.conf <<'EOF'
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_session_cache shared:ikorart:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+EOF
+
+rm -f /etc/nginx/sites-enabled/default
+if [ -f "$cert" ]; then escribir_https; else escribir_http; fi
+ln -sfn "$conf" /etc/nginx/sites-enabled/ikorart.conf
+nginx -t
+systemctl enable --now nginx >/dev/null
+systemctl reload nginx
+
+# certificado: solo si ikorart.com y www ya apuntan a esta IP (si no, Let's Encrypt fallaría)
+mi_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}')"
+ip_de() { getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}'; }
+if [ ! -f "$cert" ]; then
+  a="$(ip_de "$DOMINIO")"; w="$(ip_de "www.$DOMINIO")"
+  if [ -n "$mi_ip" ] && [ "$a" = "$mi_ip" ] && [ "$w" = "$mi_ip" ]; then
+    correo=(--register-unsafely-without-email)
+    [ -n "$CERTBOT_EMAIL" ] && correo=(--email "$CERTBOT_EMAIL" --no-eff-email)
+    certbot certonly --webroot -w "$ACME" -d "$DOMINIO" -d "www.$DOMINIO" \
+      --agree-tos --non-interactive "${correo[@]}" \
+      --deploy-hook "systemctl reload nginx"
+    escribir_https
+    nginx -t && systemctl reload nginx
+    echo "HTTPS activo para $DOMINIO y www.$DOMINIO."
+  else
+    echo "AVISO: el DNS todavía no apunta aquí ($DOMINIO → ${a:-nada}, www → ${w:-nada}, este servidor → ${mi_ip:-?})."
+    echo "       La web ya se ve por HTTP en http://${mi_ip:-IP-del-servidor}/ ."
+    echo "       Cuando el DNS apunte a ${mi_ip:-este servidor}, vuelve a ejecutar este script para activar HTTPS."
+  fi
+fi
+systemctl enable --now certbot.timer >/dev/null 2>&1 || true
+
+# --------------------------------------------------------------- 8. clave de despliegue
+paso "8/8 Clave de despliegue para GitHub Actions"
+if [ ! -f /etc/ikorart/deploy_key ]; then
+  ssh-keygen -q -t ed25519 -N '' -C "github-actions-ikorart" -f /etc/ikorart/deploy_key
+fi
+chmod 600 /etc/ikorart/deploy_key
+install -d -o "$USUARIO" -g "$USUARIO" -m 700 "/home/$USUARIO/.ssh"
+# «restrict» quita reenvíos y terminal; command= hace que esta clave SOLO pueda publicar, volver o ver el estado
+printf 'command="/usr/local/bin/ikorart-deploy",restrict %s\n' "$(cat /etc/ikorart/deploy_key.pub)" \
+  > "/home/$USUARIO/.ssh/authorized_keys"
+chown "$USUARIO:$USUARIO" "/home/$USUARIO/.ssh/authorized_keys"
+chmod 600 "/home/$USUARIO/.ssh/authorized_keys"
+
+# --------------------------------------------------------------- resumen
+paso "Listo"
+echo "Web publicada en: $(readlink -f "$WEB")"
+echo
+echo "Para GitHub Actions (Settings → Secrets and variables → Actions):"
+echo "  · Secret VPS_DEPLOY_KEY: copia la clave privada con:  cat /etc/ikorart/deploy_key"
+echo "    (hazlo tú en tu sesión SSH; este script no la muestra)."
+echo "  · Secret VPS_KNOWN_HOSTS: esta línea (es pública):"
+echo "      ${mi_ip:-IP} $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+echo "  · Variable VPS_HOST: ${mi_ip:-IP-del-servidor}"
+echo "  · Variable PUBLICAR_EN_VPS: true   (apaga GitHub Pages y publica aquí)"

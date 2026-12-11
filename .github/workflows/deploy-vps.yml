@@ -1,0 +1,37 @@
+name: Publicar en el VPS
+
+# Solo corre si en GitHub → Settings → Secrets and variables → Actions → Variables
+# existe PUBLICAR_EN_VPS = true. Mientras no exista, la web sigue en GitHub Pages.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: vars.PUBLICAR_EN_VPS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Publicar por SSH (la clave solo puede ejecutar la publicación)
+        env:
+          CLAVE: ${{ secrets.VPS_DEPLOY_KEY }}
+          CONOCIDOS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ vars.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CLAVE" > ~/.ssh/ikorart
+          chmod 600 ~/.ssh/ikorart
+          printf '%s\n' "$CONOCIDOS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/ikorart -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "ikorart@$HOST" publicar
+      - name: Borrar la clave del runner
+        if: always()
+        run: rm -f ~/.ssh/ikorart

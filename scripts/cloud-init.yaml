@@ -1,0 +1,38 @@
+#cloud-config
+# Ikorart · cloud-init para reinstalar el VPS de Contabo (Ubuntu 22.04 o 24.04).
+# Dónde: panel de Contabo → tu VPS → Reinstall → «Cloud-Init» → pega TODO este archivo.
+# Solo cambia lo marcado con  <-- CAMBIA.
+# Al terminar (5–10 minutos), el registro queda en /var/log/ikorart/setup.log
+
+# Tu clave SSH PÚBLICA (la generas en Termius u otra app SSH del móvil). Nunca la privada.
+users:
+  - name: root
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA_PEGA_AQUI_TU_CLAVE_PUBLICA movil   # <-- CAMBIA
+disable_root: false
+ssh_pwauth: false
+
+package_update: true
+
+write_files:
+  - path: /etc/ikorart/setup.env
+    permissions: "0600"
+    content: |
+      DOMINIO=ikorart.com
+      RAMA=main
+      # Correo para los avisos de Let's Encrypt (opcional; déjalo vacío si no quieres)
+      CERTBOT_EMAIL=
+      # De qué rama se bajan setup.sh y deploy.sh (cámbialo a main cuando se una la rama)
+      SCRIPTS_REF=dominio-ikorart
+
+runcmd:
+  - - bash
+    - -c
+    - |
+      set -e
+      mkdir -p /var/log/ikorart /root/ikorart-scripts
+      . /etc/ikorart/setup.env
+      base="https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/${SCRIPTS_REF:-main}/scripts"
+      curl -fsSL "$base/setup.sh"  -o /root/ikorart-scripts/setup.sh
+      curl -fsSL "$base/deploy.sh" -o /root/ikorart-scripts/deploy.sh
+      bash /root/ikorart-scripts/setup.sh > /var/log/ikorart/setup.log 2>&1
