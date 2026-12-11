@@ -203,3 +203,8 @@ las sembradas por visitantes en champán (233, 207, 158). El campo "Sembrar" va 
 - **Don't** poner rótulos pequeños encima de los títulos ni numerar secciones.
 - **Don't** quitar el marco de los ramos ni poner sombras sobre las fotos.
 - **Don't** retocar las fotos para quitar manos u objetos.
+
+## Sitio por páginas, menú y carga
+- Páginas públicas: Inicio, Catálogo, Pagos y entrega, Cuidados, Reseñas, Preguntas. Todas comparten cabecera (`sitio.tsx`) con menú de tres rayas a pantalla completa (círculo que nace del botón, renglones escalonados 45 ms).
+- Pantalla de carga solo en la primera página de cada visita: el isotipo se abre en barrido cónico con un aro champán, la frase «Preparando tus flores…» entra letra por letra y la salida abre un círculo que deja ver la página (en celular, fundido). Mínimo 1,5 s, máximo 3 s. La inyecta `vite.config.ts` en cada HTML.
+- Reseñas: solo reales y moderadas desde el panel; estrellas en champán.

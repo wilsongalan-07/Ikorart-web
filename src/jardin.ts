@@ -24,8 +24,8 @@ const VETADAS = [
   'culo', 'pinga', 'cabron', 'cabrón', 'idiota', 'imbecil', 'imbécil', 'estupido', 'estúpido',
   'fuck', 'shit', 'bitch', 'nazi',
 ]
-const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-const VETADAS_N = VETADAS.map(normal)
+export const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const VETADAS_N = VETADAS.map(normal)
 
 export function revisar(texto: string): string | null {
   const t = texto.replace(/\s+/g, ' ').trim()

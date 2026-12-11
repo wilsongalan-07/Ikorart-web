@@ -9,7 +9,7 @@
  */
 import { JARDIN, METRICAS } from './ikorart.config'
 
-export type Evento = 'vista' | 'catalogo' | 'ramo' | 'whatsapp' | 'pedido' | 'siembra' | 'instagram'
+export type Evento = 'vista' | 'catalogo' | 'ramo' | 'whatsapp' | 'pedido' | 'siembra' | 'instagram' | 'compartir' | 'resena'
 
 const VIS_KEY = 'ikorart:visitante'
 const SES_KEY = 'ikorart:sesion'
@@ -80,7 +80,8 @@ function origen() {
   }
 }
 
-const pagina = () => (/catalogo/.test(location.pathname) ? 'catalogo' : 'inicio')
+/** Nombre de la página según el archivo: catalogo.html → catalogo; la raíz → inicio. */
+const pagina = () => location.pathname.split('/').pop()?.replace(/\.html$/, '').replace(/^index$/, '') || 'inicio'
 
 const enIdle = (fn: () => void) => {
   const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback

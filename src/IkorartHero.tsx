@@ -149,9 +149,12 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     if (!track) return
     const ctx = gsap.context(() => {
       if (!reduced) {
-        gsap.timeline({ defaults: { ease: 'expo.out' }, delay: 0.2 })
+        // con la pantalla de carga, la portada entra cuando esta se abre
+        const cargando = document.documentElement.classList.contains('ik-cargando')
+        const intro = gsap.timeline({ defaults: { ease: 'expo.out' }, delay: cargando ? 0.15 : 0.2, paused: cargando })
           .from('.rs-head .li', { yPercent: 110, duration: 1.6, stagger: 0.1 }, 0.1)
           .from('.rs-kicker, .ik-cta, .rs-count__n, .rs-form, .rs-hint__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.08 }, 0.8)
+        if (cargando) window.addEventListener('ik:listo', () => intro.play(), { once: true })
       }
 
       const story = { p: 0 }

@@ -3,6 +3,7 @@ import IkorartHero from './IkorartHero'
 import { MARCA } from './ikorart.config'
 import { CATALOGO_URL, FabWhatsApp, Flecha, Pie, makeGrain, useLenis, usePrefersReducedMotion } from './comun'
 import { registrar, registrarVista } from './metricas'
+import { Menu } from './sitio'
 
 function Casa() {
   return (
@@ -19,7 +20,7 @@ function Casa() {
 
 export default function Inicio() {
   const reduced = usePrefersReducedMotion()
-  useLenis(reduced)
+  const lenis = useLenis(reduced)
   const [grain] = useState(makeGrain)
   const [fab, setFab] = useState(false)
   useEffect(() => registrarVista(), [])
@@ -38,6 +39,7 @@ export default function Inicio() {
 
   return (
     <>
+      <Menu actual="inicio" lenis={lenis} flotante />
       <main className="rs-root" style={{ ['--rs-grain' as string]: grain }}>
         <IkorartHero reduced={reduced} />
         <Casa />

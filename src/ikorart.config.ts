@@ -165,6 +165,8 @@ export type Ramo = {
   precio: number
   foto?: string
   alt?: string
+  /** false: aparece como agotado (se edita desde el panel privado) */
+  disponible?: boolean
 }
 
 export const CATEGORIAS: Categoria[] = ['Rosas', 'Girasoles', 'Gerberas', 'Lirios', 'Mixto']

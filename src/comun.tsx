@@ -1,4 +1,4 @@
-/* Piezas compartidas por las dos páginas: inicio (index.html) y catálogo (catalogo.html). */
+/* Piezas compartidas por todas las páginas del sitio. */
 import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -13,6 +13,17 @@ gsap.registerPlugin(ScrollTrigger)
 
 export const CATALOGO_URL = './catalogo.html'
 export const INICIO_URL = './'
+
+export type PaginaId = 'inicio' | 'catalogo' | 'pagos' | 'cuidados' | 'resenas' | 'preguntas'
+
+export const PAGINAS: { id: PaginaId; nombre: string; href: string; nota: string }[] = [
+  { id: 'inicio', nombre: 'Inicio', href: INICIO_URL, nota: 'La flor de palabras' },
+  { id: 'catalogo', nombre: 'Catálogo', href: CATALOGO_URL, nota: 'Ramos desde $5' },
+  { id: 'pagos', nombre: 'Pagos y entrega', href: './pagos.html', nota: 'Binance, bolívares o Zelle' },
+  { id: 'cuidados', nombre: 'Cuidados', href: './cuidados.html', nota: 'Cómo hacer durar tu ramo' },
+  { id: 'resenas', nombre: 'Reseñas', href: './resenas.html', nota: 'Lo que cuentan de nosotros' },
+  { id: 'preguntas', nombre: 'Preguntas', href: './preguntas.html', nota: 'Horario, delivery y más' },
+]
 
 export function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -179,7 +190,7 @@ export function FabWhatsApp({ visible }: { visible: boolean }) {
 }
 
 /** Pie de página con los contactos y redes, igual en las dos páginas. */
-export function Pie({ pagina }: { pagina: 'inicio' | 'catalogo' }) {
+export function Pie({ pagina }: { pagina: PaginaId }) {
   return (
     <footer className="ik-foot">
       <div className="ik-foot__in">
@@ -203,12 +214,12 @@ export function Pie({ pagina }: { pagina: 'inicio' | 'catalogo' }) {
             <dt>Horario</dt>
             <dd>{horarioTexto}<span className="ik-foot__sub">{AVISO_ANTICIPACION}</span></dd>
           </div>
-          <div>
+          <div className="ik-foot__nav">
             <dt>Navegar</dt>
             <dd>
-              {pagina === 'inicio'
-                ? <a href={CATALOGO_URL}>Ver el catálogo</a>
-                : <a href={INICIO_URL}>Volver al inicio</a>}
+              <ul>
+                {PAGINAS.filter((p) => p.id !== pagina).map((p) => <li key={p.id}><a href={p.href}>{p.nombre}</a></li>)}
+              </ul>
             </dd>
           </div>
         </dl>

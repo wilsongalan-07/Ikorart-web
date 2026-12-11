@@ -4,7 +4,10 @@
  * tabla `visitas`, que solo ese usuario puede consultar (ver supabase/metricas.sql).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { JARDIN, precio } from './ikorart.config'
+import { precio } from './ikorart.config'
+import { API, TZ, base, crearPedir, guardarSesion, leerSesion, pedirToken, type Sesion } from './panel-api'
+import { PanelCatalogo } from './PanelCatalogo'
+import { PanelResenas } from './PanelResenas'
 import { EXCLUIR_KEY } from './metricas'
 import logoCrema from './assets/logo-crema.png'
 
@@ -26,30 +29,6 @@ type Fila = {
   ip: string | null
   pais: string | null
 }
-type Sesion = { access_token: string; refresh_token: string; expires_at: number; email: string }
-
-const SES_KEY = 'ikorart:panel'
-const TZ = 'America/Caracas'
-const API = JARDIN.url
-const base = { apikey: JARDIN.clave, 'Content-Type': 'application/json' }
-
-/* ----------------------------------------------------------- autenticación */
-async function pedirToken(body: Record<string, string>, tipo: 'password' | 'refresh_token'): Promise<Sesion> {
-  const r = await fetch(`${API}/auth/v1/token?grant_type=${tipo}`, { method: 'POST', headers: base, body: JSON.stringify(body) })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j.error_description || j.msg || 'No se pudo iniciar sesión.')
-  return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in ?? 3600) * 1000, email: j.user?.email ?? '' }
-}
-const leerSesion = (): Sesion | null => {
-  try { return JSON.parse(sessionStorage.getItem(SES_KEY) || 'null') } catch { return null }
-}
-const guardarSesion = (s: Sesion | null) => {
-  try {
-    if (s) sessionStorage.setItem(SES_KEY, JSON.stringify(s))
-    else sessionStorage.removeItem(SES_KEY)
-  } catch { /* nada */ }
-}
-
 /* ------------------------------------------------------------------ datos */
 async function leerVisitas(token: string, desde: Date): Promise<Fila[]> {
   const todas: Fila[] = []
@@ -95,14 +74,17 @@ function contar<T>(lista: T[], clave: (x: T) => string | null | undefined) {
 const unicos = (lista: Fila[], k: 'visitante' | 'sesion') => new Set(lista.map((f) => f[k])).size
 const txt = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
 
+const PAGS: Record<string, string> = { inicio: 'Inicio', catalogo: 'Catálogo', pagos: 'Pagos', cuidados: 'Cuidados', resenas: 'Reseñas', preguntas: 'Preguntas' }
+const nombrePagina = (p: string) => PAGS[p] ?? p
 const NOMBRES: Record<string, string> = {
   vista: 'Visita', catalogo: 'Ir al catálogo', ramo: 'Abrió un ramo', whatsapp: 'Clic a WhatsApp',
   pedido: 'Pedido enviado', siembra: 'Sembró una palabra', instagram: 'Clic a Instagram',
+  compartir: 'Compartió un ramo', resena: 'Dejó una reseña',
 }
 function detalle(f: Fila) {
   const d = f.dato ?? {}
   const partes = [txt(d.ramo), d.total != null ? precio(Number(d.total)) : '', txt(d.metodo),
-    d.entrega ? `${d.entrega}${d.zona ? ` · ${d.zona}` : ''}` : '', d.tarjeta ? 'con tarjeta' : '', txt(d.desde) && `desde ${txt(d.desde)}`]
+    d.entrega ? `${d.entrega}${d.zona ? ` · ${d.zona}` : ''}` : '', d.tarjeta ? 'con tarjeta' : '', d.estrellas ? `${d.estrellas} estrellas` : '', txt(d.desde) && `desde ${txt(d.desde)}`]
   return partes.filter(Boolean).join(' · ')
 }
 
@@ -245,6 +227,12 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
   const [act, setAct] = useState(0)
   const [verFilas, setVerFilas] = useState(40)
   const dias = PERIODOS.find((p) => p.id === periodo)!.dias
+  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas'>(() => {
+    const h = location.hash.slice(1)
+    return h === 'catalogo' || h === 'resenas' ? h : 'metricas'
+  })
+  const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'metricas' ? location.pathname : `#${p}`) }
+  const pedir = useMemo(() => crearPedir(sesion, renovar, onSalir), [sesion, renovar, onSalir])
 
   useEffect(() => {
     let vivo = true
@@ -310,7 +298,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       entrega: contar(pedidos, (x) => (x.dato?.entrega === 'delivery' ? `Delivery${x.dato?.zona ? ` · ${txt(x.dato.zona)}` : ''}` : x.dato?.entrega ? 'Pick-up' : null)),
       metodo: contar(pedidos, (x) => txt(x.dato?.metodo) || (x.dato?.desde === 'ficha' ? 'Desde la ficha (sin método)' : null)),
       ips: contar(f, (x) => x.ip),
-      paginas: contar(vistas, (x) => (x.pagina === 'catalogo' ? 'Catálogo' : 'Inicio')),
+      paginas: contar(vistas, (x) => nombrePagina(x.pagina)),
       siembras: f.filter((x) => x.evento === 'siembra').length,
     }
   }, [filas, dias])
@@ -331,13 +319,20 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
     <div className="pn">
       <header className="pn-top">
         <img src={logoCrema} alt="Ikorart — Estudio Floral" width={1200} height={379} />
+        <nav className="pn-tabs" aria-label="Secciones del panel">
+          {([['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas']] as const).map(([id, n]) => (
+            <button key={id} type="button" aria-pressed={pestana === id} onClick={() => irA(id)}>{n}</button>
+          ))}
+        </nav>
         <div className="pn-top__r">
           <span className="pn-top__u">{sesion.email}</span>
           <button type="button" className="ik-btn" onClick={onSalir}>Salir</button>
         </div>
       </header>
 
-      <main className="pn-main">
+      {pestana === 'catalogo' && <main className="pn-main pn-cambio"><PanelCatalogo pedir={pedir} /></main>}
+      {pestana === 'resenas' && <main className="pn-main pn-cambio"><PanelResenas pedir={pedir} /></main>}
+      {pestana === 'metricas' && <main className="pn-main pn-cambio">
         <div className="pn-head">
           <h1>Métricas del sitio</h1>
           <div className="pn-filtros" role="group" aria-label="Periodo">
@@ -395,7 +390,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
                         <td>{fmtHora(f.creada)}</td>
                         <td>{NOMBRES[f.evento] ?? f.evento}</td>
                         <td>{detalle(f)}</td>
-                        <td>{f.pagina === 'catalogo' ? 'Catálogo' : 'Inicio'}</td>
+                        <td>{nombrePagina(f.pagina)}</td>
                         <td>{f.origen}</td>
                         <td>{[f.dispositivo, f.sistema, f.navegador].filter(Boolean).join(' · ')}</td>
                         <td className="pn-mono">{f.ip}</td>
@@ -416,7 +411,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
             </p>
           </>
         )}
-      </main>
+      </main>}
     </div>
   )
 }
@@ -448,6 +443,6 @@ export default function Panel() {
     }
   }, [])
 
-  if (!API || !JARDIN.clave) return <p className="pn-vacio">Falta configurar Supabase en ikorart.config.ts.</p>
+  if (!API || !base.apikey) return <p className="pn-vacio">Falta configurar Supabase en ikorart.config.ts.</p>
   return sesion ? <Tablero sesion={sesion} onSalir={salir} renovar={renovar} /> : <Entrar onOk={entrar} />
 }

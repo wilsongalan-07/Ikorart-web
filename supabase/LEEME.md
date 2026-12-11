@@ -55,3 +55,20 @@ teléfonos ni mensajes. Las filas de más de 180 días se borran solas.
 
 El feed se actualiza solo cuando publicas en Instagram. Sin feed, la sección muestra una invitación
 a seguir la cuenta.
+
+## Catálogo editable y reseñas (panel privado)
+
+1. En Supabase abre **SQL Editor → New query**, pega todo `supabase/catalogo-resenas.sql` y pulsa **Run**.
+   No borra nada de lo que ya tienes (jardín y métricas).
+2. Entra al panel (`panel.html`) con tu correo y clave de administrador. Arriba verás tres secciones:
+   - **Métricas**: lo de siempre.
+   - **Catálogo**: cambia precio, nombre, fotos y textos; marca un ramo como *Agotado* (se ve con aviso)
+     u *Oculto* (desaparece de la página sin borrarse). «Nuevo ramo» agrega uno con su foto.
+     «Restaurar» devuelve un ramo a como estaba en el código.
+   - **Reseñas**: las reseñas que deja la gente llegan *por revisar*; solo se ven en la página cuando
+     pulsas **Publicar**. Puedes ocultarlas o borrarlas cuando quieras.
+3. Hasta que ejecutes el SQL, la página muestra el catálogo de siempre y el formulario de reseñas avisa
+   que aún no está activo. No se rompe nada.
+
+Cada ramo tiene su enlace directo: `catalogo.html#ramo-terciopelo` abre la ficha de ese ramo
+(el botón «Compartir este ramo» de la ficha lo copia).
