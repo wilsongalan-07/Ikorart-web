@@ -46,19 +46,15 @@ export type MetodoPago = {
 }
 
 /**
- * Base de datos (Supabase): jardín, métricas, catálogo, reseñas y panel.
- * En el VPS, la URL y la clave pública "anon" las pone el servidor al construir
- * (/etc/ikorart/web.env → VITE_SUPABASE_URL y VITE_SUPABASE_ANON, ver scripts/supabase-vps.sh).
- * Sin ellas se usa el proyecto de supabase.com de abajo.
+ * Base de datos propia (Supabase self-hosted en el VPS, ver scripts/supabase-vps.sh).
+ * La URL y la clave pública "anon" las pone el servidor al construir
+ * (/etc/ikorart/web.env → VITE_SUPABASE_URL y VITE_SUPABASE_ANON).
+ * Sin ellas (por ejemplo en una copia local), la página funciona sin base de datos.
  * La clave anon es pública por diseño: la seguridad la ponen las reglas de supabase/*.sql.
  */
-const NUBE = {
-  url: 'https://bvfireldozpwhnluahnn.supabase.co',
-  clave: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2ZmlyZWxkb3pwd2hubHVhaG5uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTE3MjksImV4cCI6MjExMjUyNzcyOX0.SuO_YgBe3fb0-UPa8G7rKfSMLejZaASBfGjdoIGWgNQ',
-}
 export const JARDIN = {
-  url: (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '') || NUBE.url,
-  clave: (import.meta.env.VITE_SUPABASE_ANON as string | undefined) || NUBE.clave,
+  url: ((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '').replace(/\/+$/, ''),
+  clave: (import.meta.env.VITE_SUPABASE_ANON as string | undefined) ?? '',
   limite: 1000,
 }
 

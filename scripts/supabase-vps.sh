@@ -325,7 +325,7 @@ cat <<TXT
    · Panel de Supabase (SQL Editor, tablas, usuarios): mira cómo entrar con
        cat $acceso
      (no compartas ese archivo; la contraseña es solo tuya).
-   · Tu panel de Ikorart sigue en $URL_WEB/panel.html con tu mismo correo y contraseña.
+   · Tu panel de Ikorart: $URL_WEB/panel.html con el correo y la contraseña que pusiste.
    · Copia de seguridad diaria en /var/backups/ikorart (14 días).
    · Cada 5 minutos el servidor revisa GitHub (main) y publica los cambios solo.
    · Estado:  cd $SB && docker compose ps
