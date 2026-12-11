@@ -16,6 +16,7 @@ const METODOS = ['Zelle', 'Binance Pay', 'Bolívares', 'Efectivo', 'Otro']
 const dinero = (n: number) => `$${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fechaCorta = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 const hoyCaracas = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Caracas' })
+const diaCaracas = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' })
 const soloDigitos = (t: string) => t.replace(/\D/g, '')
 const telWa = (t: string) => {
   const d = soloDigitos(t)
@@ -80,6 +81,29 @@ export function PanelClientes({ pedir, abrirChat }: { pedir: Pedir; abrirChat: (
 
   const saldoTotal = [...porCliente.values()].reduce((a, x) => a + x.saldo, 0)
   const ventas = compras.reduce((a, c) => a + Number(c.monto), 0)
+  const mes = hoyCaracas().slice(0, 7)
+  const nuevosMes = (clientes ?? []).filter((c) => diaCaracas(c.creado).startsWith(mes)).length
+
+  /** Lista de clientes en CSV (se abre en Excel o Google Sheets). */
+  const descargar = () => {
+    const celda = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const filas = [
+      ['Nombre', 'Correo', 'Teléfono', 'Dirección', 'Referencia', 'Registrado', 'Compras', 'Total compras', 'Cashback disponible'],
+      ...(clientes ?? []).map((c) => {
+        const x = porCliente.get(c.id)
+        const total = compras.filter((p) => p.cliente_id === c.id).reduce((a, p) => a + Number(p.monto), 0)
+        return [c.nombre, c.correo, c.telefono, c.direccion, c.referencia, fechaCorta(diaCaracas(c.creado)), x?.n ?? 0,
+          total.toFixed(2).replace('.', ','), Math.max(0, x?.saldo ?? 0).toFixed(2).replace('.', ',')]
+      }),
+    ]
+    const csv = '\ufeff' + filas.map((f) => f.map(celda).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `clientes-ikorart-${hoyCaracas()}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   const guardarPct = async (e: FormEvent) => {
     e.preventDefault()
@@ -110,17 +134,22 @@ export function PanelClientes({ pedir, abrirChat }: { pedir: Pedir; abrirChat: (
       </p>
 
       <div className="pn-cifras pn-cifras--3">
-        <div className="pn-cifra"><p className="pn-cifra__k">Clientes registrados</p><p className="pn-cifra__v">{clientes?.length ?? '…'}</p></div>
+        <div className="pn-cifra"><p className="pn-cifra__k">Clientes registrados</p><p className="pn-cifra__v">{clientes?.length ?? '…'}</p>{!!clientes?.length && <p className="pn-cifra__n">{nuevosMes} {nuevosMes === 1 ? 'nuevo' : 'nuevos'} este mes</p>}</div>
         <div className="pn-cifra"><p className="pn-cifra__k">Compras registradas</p><p className="pn-cifra__v">{compras.length}</p><p className="pn-cifra__n">{precio(ventas)} en total</p></div>
         <div className="pn-cifra"><p className="pn-cifra__k">Cashback por usar</p><p className="pn-cifra__v">{dinero(saldoTotal)}</p><p className="pn-cifra__n">saldo de todos los clientes</p></div>
       </div>
 
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
 
-      <label className="pn-buscar">
-        <span>Buscar cliente</span>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, correo o teléfono" />
-      </label>
+      <div className="pn-clientes-bar">
+        <label className="pn-buscar">
+          <span>Buscar cliente</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, correo o teléfono" />
+        </label>
+        {!!clientes?.length && (
+          <button type="button" className="ik-btn" onClick={descargar}>Descargar lista ({clientes.length})</button>
+        )}
+      </div>
 
       {!clientes && !error && <p className="pn-vacio">Cargando clientes…</p>}
       {clientes && !filtrados.length && !error && (
@@ -133,7 +162,7 @@ export function PanelClientes({ pedir, abrirChat }: { pedir: Pedir; abrirChat: (
             <li key={c.id}>
               <button type="button" className="pn-cliente pn-marco" onClick={() => setAbierto(c)}>
                 <span className="pn-cliente__n">{c.nombre}<small>{c.correo}</small></span>
-                <span className="pn-cliente__t">{c.telefono}</span>
+                <span className="pn-cliente__t">{c.telefono}<small>registrado {fechaCorta(diaCaracas(c.creado))}</small></span>
                 <span className="pn-cliente__c"><b>{x?.n ?? 0}</b> {x?.n === 1 ? 'compra' : 'compras'}{x?.ultima && <small>última {fechaCorta(x.ultima)}</small>}</span>
                 <span className="pn-cliente__s">{dinero(Math.max(0, x?.saldo ?? 0))}<small>cashback</small></span>
               </button>

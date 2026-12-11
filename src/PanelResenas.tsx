@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorSupabase, type Pedir } from './panel-api'
 
-type Resena = { id: number; creado: string; nombre: string; estrellas: number; texto: string; ramo: string | null; aprobada: boolean; ip: string | null }
+type Resena = { id: number; creado: string; nombre: string; estrellas: number; texto: string; ramo: string | null; aprobada: boolean; ip: string | null
+  cliente_id?: string | null; clientes?: { nombre: string; correo: string } | null }
 
 const fecha = (s: string) =>
   new Date(s).toLocaleString('es-VE', { timeZone: 'America/Caracas', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -14,7 +15,9 @@ export function PanelResenas({ pedir }: { pedir: Pedir }) {
 
   const cargar = useCallback(async () => {
     setError('')
-    const r = await pedir('/rest/v1/resenas?select=*&order=creado.desc&limit=500')
+    // con el cliente que la escribió (si clientes.sql aún no se ejecutó, sin él)
+    let r = await pedir('/rest/v1/resenas?select=*,clientes(nombre,correo)&order=creado.desc&limit=500')
+    if (!r.ok) r = await pedir('/rest/v1/resenas?select=*&order=creado.desc&limit=500')
     if (!r.ok) { setError(await errorSupabase(r, 'resenas')); setLista([]); return }
     setLista(await r.json())
   }, [pedir])
@@ -45,7 +48,10 @@ export function PanelResenas({ pedir }: { pedir: Pedir }) {
           <button type="button" aria-pressed={filtro === 'publicadas'} onClick={() => setFiltro('publicadas')}>Publicadas ({publicadas.length})</button>
         </div>
       </div>
-      <p className="pn-nota pn-nota--top">Las reseñas nuevas no se ven en la página hasta que las publicas.</p>
+      <p className="pn-nota pn-nota--top">
+        Las reseñas nuevas no se ven en la página hasta que las publicas. Solo pueden escribirlas clientes con cuenta,
+        y aquí ves quién la envió.
+      </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
       {!lista && !error && <p className="pn-vacio">Cargando reseñas…</p>}
       {lista && !ver.length && !error && (
@@ -62,6 +68,9 @@ export function PanelResenas({ pedir }: { pedir: Pedir }) {
               <strong>{x.nombre}</strong>{x.ramo && ` · ${x.ramo}`} · {fecha(x.creado)}
               {x.ip && <span className="pn-mono"> · {x.ip}</span>}
             </p>
+            {x.clientes
+              ? <p className="pn-resena__c">Cliente: <strong>{x.clientes.nombre}</strong> · {x.clientes.correo}</p>
+              : <p className="pn-resena__c">Sin cuenta de cliente (anterior a las cuentas, o la cuenta se borró)</p>}
             <div className="pn-resena__acc">
               {x.aprobada
                 ? <button type="button" className="ik-btn" onClick={() => publicar(x, false)}>Ocultar</button>

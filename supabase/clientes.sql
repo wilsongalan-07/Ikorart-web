@@ -1,7 +1,7 @@
 -- Ikorart · cuentas de clientes, compras con cashback y chat con Ikorart.
 -- Ejecútalo una vez en Supabase → SQL Editor → New query → Run. Se puede volver a ejecutar sin perder datos.
 -- Necesita la función es_admin() de metricas.sql (el primer usuario creado es el administrador).
--- No toca el jardín, las métricas, el catálogo ni las reseñas.
+-- No toca el jardín, las métricas ni el catálogo. En las reseñas: desde ahora solo las dejan clientes con sesión iniciada.
 
 -- ============================================================ ajustes
 create table if not exists public.ajustes (
@@ -196,11 +196,48 @@ grant select, insert on public.mensajes to authenticated;
 grant update (leido) on public.mensajes to authenticated;
 grant delete on public.mensajes to authenticated;
 
--- ============================================================ reseñas con sesión iniciada
--- Un cliente con sesión iniciada también debe ver las reseñas publicadas.
+-- ============================================================ reseñas solo de clientes con cuenta
+-- Desde ahora solo un cliente con sesión iniciada puede dejar una reseña. Cada reseña queda
+-- unida a su cuenta: el cliente ve las suyas (publicadas o en revisión) en «Mi cuenta» y puede borrarlas.
+-- Las reseñas que ya existían se quedan como están.
+create or replace function public.resena_de_cliente() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- el administrador y lo que escribes a mano en Supabase (SQL Editor, Table Editor) no pasan por esta regla
+  if public.es_admin() or coalesce(current_setting('role', true), 'none') not in ('anon', 'authenticated') then
+    return new;
+  end if;
+  if auth.uid() is null or not exists (select 1 from public.clientes where id = auth.uid()) then
+    raise exception 'Inicia sesión para dejar tu reseña.';
+  end if;
+  new.cliente_id := auth.uid();
+  if (select count(*) from public.resenas where cliente_id = auth.uid() and creado > now() - interval '1 day') >= 3 then
+    raise exception 'Ya dejaste varias reseñas hoy. Gracias, puedes escribir otra mañana.';
+  end if;
+  return new;
+end $$;
+
 do $$ begin
   if to_regclass('public.resenas') is not null then
+    alter table public.resenas add column if not exists cliente_id uuid references public.clientes(id) on delete set null;
+    create index if not exists resenas_cliente on public.resenas (cliente_id);
+
+    drop trigger if exists resena_de_cliente on public.resenas;
+    create trigger resena_de_cliente before insert on public.resenas
+      for each row execute function public.resena_de_cliente();
+
+    -- la página ya no deja escribir reseñas sin sesión
+    revoke insert on public.resenas from anon;
+    drop policy if exists "dejar resena" on public.resenas;
+    create policy "dejar resena" on public.resenas for insert to authenticated
+      with check (cliente_id = auth.uid() or public.es_admin());
+
+    -- un cliente con sesión iniciada ve las publicadas y las suyas, y puede borrar las suyas
     drop policy if exists "ver publicadas clientes" on public.resenas;
     create policy "ver publicadas clientes" on public.resenas for select to authenticated using (aprobada);
+    drop policy if exists "ver mis resenas" on public.resenas;
+    create policy "ver mis resenas" on public.resenas for select to authenticated using (cliente_id = auth.uid());
+    drop policy if exists "borrar mi resena" on public.resenas;
+    create policy "borrar mi resena" on public.resenas for delete to authenticated using (cliente_id = auth.uid());
   end if;
 end $$;

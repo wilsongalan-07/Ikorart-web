@@ -127,5 +127,17 @@ Tú lo manejas desde el panel, en las secciones **Clientes** y **Chat**.
 - Cuando un cliente con sesión iniciada hace un pedido por WhatsApp desde el catálogo o «Pagos y entrega»,
   el mensaje incluye «Cliente registrado: su correo», para que sepas a quién sumarle la compra.
 
+- **Reseñas solo con cuenta:** la página «Reseñas» ahora pide iniciar sesión para escribir una; sin sesión muestra
+  una invitación a entrar o crear la cuenta. Cada reseña queda unida a su cliente (máximo 3 por día) y llega
+  *por revisar*, igual que antes. El cliente ve las suyas en **Mi cuenta → Reseñas** con su estado («En revisión» o
+  «Publicada») y puede borrarlas. En el panel → **Reseñas** ves el nombre y correo de quien la escribió.
+  Las reseñas que ya tenías se quedan tal cual. (Para esto ejecuta de nuevo `supabase/clientes.sql`, que se puede
+  repetir sin problema.)
+- **Cuántas cuentas hay:** panel → **Clientes** muestra el total de cuentas registradas y cuántas son nuevas este mes,
+  con nombre, correo, teléfono y fecha de registro de cada una. «Descargar lista» baja un archivo (CSV) para Excel
+  o Google Sheets.
+- **Pantalla de carga:** «Mi cuenta» muestra la flor de Ikorart («Abriendo tu cuenta…») cada vez que se abre y
+  justo después de iniciar sesión, hasta que llegan los datos del cliente.
+
 Cada cliente solo puede ver sus propios datos, compras y mensajes. No puede registrar compras ni cambiarse
 el saldo: eso solo lo hace el administrador desde el panel.

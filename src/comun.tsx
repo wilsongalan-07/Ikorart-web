@@ -229,3 +229,23 @@ export function Pie({ pagina }: { pagina: PaginaId }) {
     </footer>
   )
 }
+
+export const fmtNota = (n: number) => n.toLocaleString('es-VE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+/* ------------------------------------------------------------ estrellas (reseñas) */
+export const PUNTA = 'M8 1.2l1.95 4.2 4.6.5-3.42 3.12.95 4.53L8 11.25 3.92 13.55l.95-4.53L1.45 5.9l4.6-.5z'
+
+export function Estrellas({ valor, tam = 14 }: { valor: number; tam?: number }) {
+  return (
+    <span className="ik-estrellas" role="img" aria-label={`${fmtNota(valor)} de 5 estrellas`}>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const lleno = Math.max(0, Math.min(1, valor - i))
+        return (
+          <svg key={i} viewBox="0 0 16 16" width={tam} height={tam} aria-hidden="true">
+            <path d={PUNTA} className="ik-estrellas__v" />
+            {lleno > 0 && <path d={PUNTA} className="ik-estrellas__l" style={{ clipPath: `inset(0 ${(1 - lleno) * 100}% 0 0)` }} />}
+          </svg>
+        )
+      })}
+    </span>
+  )
+}

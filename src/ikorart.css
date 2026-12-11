@@ -1239,6 +1239,15 @@ small.ik-aviso { font-size: 12.5px; }
 .ik-gracias__flor ellipse { fill: none; stroke: currentColor; stroke-width: 1; transform-box: view-box; animation: ik-petalo 0.7s var(--ik-ease) both; animation-delay: calc(0.1s + var(--i) * 70ms); }
 .ik-gracias__flor circle { fill: currentColor; animation: ik-llegar 0.4s ease 0.5s both; }
 @keyframes ik-petalo { from { opacity: 0; scale: 0.2; } }
+.ik-gracias .ik-btn { margin-top: 10px; }
+/* reseñas: sin sesión se invita a entrar con la cuenta de cliente */
+.ik-dejar__cerrado { display: grid; justify-items: center; gap: 14px; padding: 18px 0; text-align: center; }
+.ik-dejar__cerrado h3 { margin: 6px 0 0; font: 400 clamp(32px, 4vw, 44px)/1.02 var(--rs-serif); text-wrap: balance; }
+.ik-dejar__cerrado h3 em { color: var(--ik-champ); }
+.ik-dejar__cerrado p { margin: 0; max-width: 46ch; color: var(--rs-cream-soft); text-wrap: pretty; }
+.ik-dejar__acc { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.ik-dejar__quien { margin: 0; font-size: 13px; color: var(--rs-cream-soft); overflow-wrap: anywhere; }
+.ik-dejar__quien strong { color: var(--rs-cream); font-weight: 500; }
 
 /* pie: todas las páginas */
 .ik-foot__nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -1479,8 +1488,8 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-beneficios li { grid-template-columns: 64px minmax(0, 1fr); gap: 14px; }
   .ik-cifras { grid-template-columns: minmax(0, 1fr); }
   .ik-cifras__i { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: 14px 18px; }
-  .ik-ctabs { justify-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ik-ctabs button { padding: 0 6px; font-size: 10px; letter-spacing: 0.08em; }
+  .ik-ctabs { justify-self: stretch; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ik-ctabs button { padding: 0 2px; font-size: 9.5px; letter-spacing: 0.05em; }
   .ik-ctabs__b { margin-left: 4px; }
   .ik-compra { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'd m' 'f cb'; }
   .ik-chat { height: calc(100svh - 150px); min-height: 380px; border-radius: 18px; }
@@ -1493,3 +1502,23 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-listo__ico circle, .ik-listo__ico path { animation: none; stroke-dashoffset: 0; }
   .ik-burbuja { animation: none; }
 }
+
+/* mi cuenta → reseñas del cliente */
+.ik-mresenas__l { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ik-line); }
+.ik-mresena { display: grid; gap: 10px; padding: 18px 0; border-bottom: 1px solid var(--ik-line); }
+.ik-mresena__h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ik-mresena__t { margin: 0; font: 400 clamp(19px, 1.6vw, 22px)/1.35 var(--rs-serif); overflow-wrap: anywhere; text-wrap: pretty; }
+.ik-mresena__m { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin: 0;
+  font-size: 13px; color: var(--rs-cream-soft); }
+.ik-mresena__b { padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer; transition: color 0.2s ease; }
+.ik-mresena__b:hover { color: #f2a7a7; }
+.ik-estado { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--ik-line); border-radius: 999px;
+  font: 500 10px/1 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--rs-cream-soft); white-space: nowrap; }
+.ik-estado::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7;
+  animation: ik-latido 1.6s ease-in-out infinite; }
+.ik-estado.is-ok { border-color: rgba(230, 207, 160, 0.45); color: var(--ik-champ); }
+.ik-estado.is-ok::before { animation: none; opacity: 1; }
+.ik-mresenas__vacio { display: grid; justify-items: start; gap: 18px; padding: 6px 0 4px; }
+.ik-mresenas__nota { margin: 0; font-size: 12.5px; color: var(--rs-cream-soft); opacity: 0.8; }
+@media (prefers-reduced-motion: reduce) { .ik-estado::before { animation: none; } }

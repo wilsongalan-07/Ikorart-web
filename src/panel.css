@@ -165,6 +165,8 @@
 .pn-resena__t { margin: 0; font: 400 20px/1.4 var(--rs-serif); overflow-wrap: anywhere; }
 .pn-resena__m { margin: 0; font-size: 13px; color: var(--rs-cream-soft); }
 .pn-resena__m strong { color: var(--rs-cream); font-weight: 500; }
+.pn-resena__c { margin: 0; font-size: 12.5px; color: var(--rs-cream-soft); overflow-wrap: anywhere; }
+.pn-resena__c strong { color: var(--ik-champ); font-weight: 500; }
 .pn-resena__acc { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
 .pn-resena .ik-btn { min-height: 38px; padding: 0 14px; }
 
@@ -290,3 +292,7 @@
   .pn-hist li { grid-template-columns: minmax(0, 1fr) auto auto; }
   .pn-hist__f { grid-column: 1 / -1; }
 }
+
+/* clientes: buscador y descarga de la lista */
+.pn-clientes-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+.pn-clientes-bar .pn-buscar { flex: 1 1 260px; margin-bottom: 0; }

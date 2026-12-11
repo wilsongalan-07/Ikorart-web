@@ -4,12 +4,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { MARCA, horarioTexto, precio, waLink } from './ikorart.config'
-import { CATALOGO_URL, Flecha, usePrefersReducedMotion } from './comun'
+import { CATALOGO_URL, Estrellas, Flecha, usePrefersReducedMotion } from './comun'
+import { avisarLista, mostrarCarga } from './carga'
 import { Pagina, Portada } from './sitio'
 import {
-  cambiarClave, cuentasActivas, enviarMensaje, entrar, guardarFicha, leerEnlace, leerSesion, marcarLeidos,
-  miFicha, misCompras, misMensajes, porcentajeCashback, recuperar, registrarse, saldoDe, salir,
-  type Compra, type Ficha, type Mensaje, type SesionCliente,
+  borrarResena, cambiarClave, cuentasActivas, destinoAlEntrar, enviarMensaje, entrar, guardarFicha, leerEnlace, leerSesion,
+  marcarLeidos, miFicha, misCompras, misMensajes, misResenas, porcentajeCashback, recuperar, registrarse, saldoDe, salir,
+  type Compra, type Ficha, type Mensaje, type MiResena, type SesionCliente,
 } from './cliente-api'
 
 /* ------------------------------------------------------------ validación */
@@ -248,7 +249,7 @@ function Acceso({ alEntrar, aviso }: { alEntrar: (s: SesionCliente) => void; avi
   const [modo, setModo] = useState<Modo>(() => (location.hash === '#registro' ? 'crear' : 'entrar'))
   const [correo, setCorreo] = useState('')
   const [pct, setPct] = useState<number | null>(null)
-  useEffect(() => { porcentajeCashback().then(setPct) }, [])
+  useEffect(() => { porcentajeCashback().then(setPct); avisarLista() }, [])
   const ir = (m: Modo, c?: string) => { if (c != null) setCorreo(c); setModo(m) }
   const tab = modo === 'crear' ? 'crear' : 'entrar'
 
@@ -313,8 +314,8 @@ function Acceso({ alEntrar, aviso }: { alEntrar: (s: SesionCliente) => void; avi
 }
 
 /* ------------------------------------------------------------ área del cliente */
-type Pestana = 'resumen' | 'compras' | 'chat' | 'datos'
-const PESTANAS: [Pestana, string][] = [['resumen', 'Resumen'], ['compras', 'Compras'], ['chat', 'Chat'], ['datos', 'Mis datos']]
+type Pestana = 'resumen' | 'compras' | 'chat' | 'resenas' | 'datos'
+const PESTANAS: [Pestana, string][] = [['resumen', 'Resumen'], ['compras', 'Compras'], ['chat', 'Chat'], ['resenas', 'Reseñas'], ['datos', 'Datos']]
 
 /** Cifra que sube desde 0 (una vez, al aparecer). */
 function Cifra({ valor, formato }: { valor: number; formato: (n: number) => string }) {
@@ -603,6 +604,57 @@ function NuevaClave({ sesion, listo }: { sesion: SesionCliente; listo: () => voi
   )
 }
 
+function MisResenas({ resenas, setResenas, alSalir }: {
+  resenas: MiResena[] | null; setResenas: (f: (l: MiResena[] | null) => MiResena[] | null) => void; alSalir: () => void
+}) {
+  const [error, setError] = useState('')
+  const borrar = async (r: MiResena) => {
+    if (!window.confirm('¿Borrar esta reseña? Si ya estaba publicada, deja de verse en la página.')) return
+    setError('')
+    try {
+      await borrarResena(r.id)
+      setResenas((l) => (l ?? []).filter((x) => x.id !== r.id))
+    } catch (e) {
+      if ((e as Error).message === 'sesion') return alSalir()
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <section className="ik-ultimas ik-mresenas ik-marco ik-cambio" aria-labelledby="mres-t">
+      <div className="ik-ultimas__h">
+        <h2 id="mres-t">Tus reseñas</h2>
+        {!!resenas?.length && <a className="ik-link" href="./resenas.html#dejar">Escribir otra</a>}
+      </div>
+      {error && <Aviso>{error}</Aviso>}
+      {resenas === null ? (
+        <p className="ik-vacio">Las reseñas con cuenta aún no están activas.</p>
+      ) : resenas.length ? (
+        <ul className="ik-mresenas__l ik-cascada">
+          {resenas.map((r) => (
+            <li key={r.id} className="ik-mresena">
+              <div className="ik-mresena__h">
+                <Estrellas valor={r.estrellas} />
+                <span className={`ik-estado${r.aprobada ? ' is-ok' : ''}`}>{r.aprobada ? 'Publicada' : 'En revisión'}</span>
+              </div>
+              <p className="ik-mresena__t">{r.texto}</p>
+              <p className="ik-mresena__m">
+                <span>{r.nombre}{r.ramo && ` · ${r.ramo}`} · {fechaCorta(r.creado)}</span>
+                <button type="button" className="ik-mresena__b" onClick={() => borrar(r)}>Borrar</button>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="ik-mresenas__vacio">
+          <p className="ik-vacio">Aún no has dejado reseñas. Si ya recibiste uno de nuestros ramos, cuéntanos cómo te fue.</p>
+          <a className="ik-btn ik-btn--solid" href="./resenas.html#dejar">Escribir mi reseña <Flecha dir="e" /></a>
+        </div>
+      )}
+      <p className="ik-mresenas__nota">Tus reseñas se ven en la página cuando {MARCA.nombre} las revisa. Aquí ves su estado.</p>
+    </section>
+  )
+}
+
 function Area({ sesion, alSalir, bienvenida, recuperando }: { sesion: SesionCliente; alSalir: () => void; bienvenida: string; recuperando: boolean }) {
   const [pestana, setPestana] = useState<Pestana>(() => {
     const h = location.hash.slice(1) as Pestana
@@ -611,6 +663,7 @@ function Area({ sesion, alSalir, bienvenida, recuperando }: { sesion: SesionClie
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [compras, setCompras] = useState<Compra[]>([])
   const [mensajes, setMensajesRaw] = useState<Mensaje[]>([])
+  const [resenas, setResenas] = useState<MiResena[] | null>([])
   const [pct, setPct] = useState(5)
   const [cargado, setCargado] = useState(false)
   const [error, setError] = useState('')
@@ -633,7 +686,12 @@ function Area({ sesion, alSalir, bienvenida, recuperando }: { sesion: SesionClie
     Promise.all([miFicha(sesion.id), misCompras(), misMensajes(), porcentajeCashback()])
       .then(([f, c, m, p]) => { setFicha(f); setCompras(c); setMensajesRaw(m); setPct(p); setCargado(true) })
       .catch(fallo)
+    // las reseñas van aparte: si su tabla aún no está lista, el resto de la cuenta funciona igual
+    misResenas(sesion.id).then(setResenas).catch(() => setResenas(null))
   }, [sesion.id, fallo])
+
+  // con los datos listos (o con un error que mostrar) se cierra la flor de carga
+  useEffect(() => { if (cargado || error) avisarLista() }, [cargado, error])
 
   // el chat se revisa más seguido cuando está abierto; con la pestaña del navegador oculta, no se pide nada
   useEffect(() => {
@@ -696,6 +754,7 @@ function Area({ sesion, alSalir, bienvenida, recuperando }: { sesion: SesionClie
           </section>
         )}
         {cargado && pestana === 'chat' && <Chat ficha={ficha} mensajes={mensajes} setMensajes={setMensajes} id={sesion.id} alSalir={alSalir} />}
+        {cargado && pestana === 'resenas' && <MisResenas resenas={resenas} setResenas={setResenas} alSalir={alSalir} />}
         {cargado && pestana === 'datos' && <Datos ficha={ficha} setFicha={setFicha} sesion={sesion} alSalir={alSalir} />}
       </section>
       {toast && <p className="ik-toast" role="status"><span>{toast}</span></p>}
@@ -712,7 +771,11 @@ export default function Cuenta() {
     return { sesion: leerSesion(), aviso: '', bienvenida: '', recuperando: false }
   })
   const [sesion, setSesion] = useState<SesionCliente | null>(estado.sesion)
-  const [aviso, setAviso] = useState(estado.aviso)
+  const [destino] = useState(destinoAlEntrar)
+  const [aviso, setAviso] = useState(estado.aviso || (destino?.startsWith('./resenas') ? 'Inicia sesión para dejar tu reseña.' : ''))
+
+  // si ya tiene sesión y venía de otra página (p. ej. reseñas), lo devolvemos allí
+  useEffect(() => { if (estado.sesion && destino) location.replace(destino) }, [estado.sesion, destino])
 
   const alSalir = useCallback(() => {
     salir()
@@ -725,7 +788,12 @@ export default function Cuenta() {
     <Pagina id="cuenta">
       {sesion
         ? <Area key={sesion.id} sesion={sesion} alSalir={alSalir} bienvenida={estado.bienvenida || ''} recuperando={estado.recuperando} />
-        : <Acceso aviso={aviso} alEntrar={(s) => { setSesion(s); window.scrollTo({ top: 0 }) }} />}
+        : <Acceso aviso={aviso} alEntrar={(s) => {
+            if (destino) { location.href = destino; return }
+            mostrarCarga('Abriendo tu cuenta')
+            setSesion(s)
+            window.scrollTo({ top: 0 })
+          }} />}
     </Pagina>
   )
 }

@@ -192,3 +192,36 @@ export function lineaCuenta(): string | false {
   const s = leerSesion()
   return s?.email ? `Cliente registrado: ${s.email}` : false
 }
+
+/* ---------------------------------------------------------------- reseñas */
+export type MiResena = { id: number; creado: string; nombre: string; estrellas: number; texto: string; ramo: string | null; aprobada: boolean }
+
+export const misResenas = (id: string) =>
+  leer<MiResena[]>(`/rest/v1/resenas?select=id,creado,nombre,estrellas,texto,ramo,aprobada&cliente_id=eq.${id}&order=creado.desc`)
+
+/** Deja una reseña con la sesión del cliente. Llega sin publicar hasta que Ikorart la apruebe. */
+export async function dejarResena(d: { nombre: string; estrellas: number; texto: string; ramo: string | null }) {
+  const r = await pedir('/rest/v1/resenas', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(d) })
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}))
+    const t = String(j.message || '')
+    if (/Inicia sesión|Ya dejaste|Demasiadas/.test(t)) throw new Error(t)
+    if (r.status === 401 || r.status === 403) throw new Error('Inicia sesión para dejar tu reseña.')
+    throw new Error('No pudimos enviar tu reseña. Intenta de nuevo en un rato.')
+  }
+}
+
+export async function borrarResena(id: number) {
+  const r = await pedir(`/rest/v1/resenas?id=eq.${id}`, { method: 'DELETE' })
+  if (!r.ok) throw new Error(traducir(await r.json().catch(() => ({})), r.status))
+}
+
+/** Nombre corto para firmar una reseña: «Andrea Pérez» → «Andrea P.». */
+export const firma = (nombre: string) => {
+  const [n, a] = nombre.trim().split(/\s+/)
+  return a ? `${n} ${a[0].toUpperCase()}.` : n ?? ''
+}
+
+/** Página a la que vuelve el cliente después de entrar (cuenta.html?volver=resenas). Solo páginas del sitio. */
+const DESTINOS: Record<string, string> = { resenas: './resenas.html#dejar', catalogo: './catalogo.html', pagos: './pagos.html' }
+export const destinoAlEntrar = () => DESTINOS[new URLSearchParams(location.search).get('volver') ?? ''] ?? null

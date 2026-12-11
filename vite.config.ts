@@ -32,7 +32,7 @@ const TRANSICION = `
    Solo en la primera página de cada visita; sin JavaScript no aparece. */
 const isotipo = `data:image/webp;base64,${readFileSync(resolve(import.meta.dirname, 'src/assets/isotipo-carga.webp')).toString('base64')}`
 const FRASE = 'Preparando tus flores'
-const letras = [...FRASE].map((c, i) => (c === ' ' ? ' ' : `<span style="--i:${i}">${c}</span>`)).join('')
+const letrasDe = (frase: string) => [...frase].map((c, i) => (c === ' ' ? ' ' : `<span style="--i:${i}">${c}</span>`)).join('')
 
 const CARGA_CSS = `
       #ik-carga { display: none; }
@@ -96,30 +96,39 @@ const CARGA_CSS = `
       }
       @keyframes ikc-fade { from { opacity: 0; } }`
 
-const CARGA_JS = `(function () {
+/* Mi cuenta muestra la flor en cada visita y espera a tener los datos del cliente (evento ik:cuenta-lista). */
+type Carga = { frase: string; siempre?: boolean; esperar?: string; min?: number; max?: number }
+const CARGA: Record<string, Carga> = {
+  cuenta: { frase: 'Abriendo tu cuenta', siempre: true, esperar: 'ik:cuenta-lista', min: 1300, max: 5000 },
+}
+const cargaDe = (pagina: string): Carga => CARGA[pagina] ?? { frase: FRASE }
+
+const cargaJs = ({ siempre = false, esperar = '', min = 1500, max = 3000 }: Carga) => `(function () {
   var d = document.documentElement, k = 'ikorart:carga';
-  try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { return; }
+  try { if (sessionStorage.getItem(k) && !${siempre}) return; sessionStorage.setItem(k, '1'); } catch (e) { return; }
   d.classList.add('ik-cargando');
-  var t0 = Date.now(), r = matchMedia('(prefers-reduced-motion: reduce)').matches, min = r ? 500 : 1500, hecho = false;
+  var t0 = Date.now(), r = matchMedia('(prefers-reduced-motion: reduce)').matches, min = r ? 500 : ${min}, hecho = false;
+  var falta = ${esperar ? 2 : 1};
   function fin() {
     if (hecho) return; hecho = true;
     d.classList.add('ik-carga-sale');
     window.dispatchEvent(new Event('ik:listo'));
     setTimeout(function () { d.classList.remove('ik-cargando', 'ik-carga-sale'); var el = document.getElementById('ik-carga'); if (el) el.remove(); }, r ? 260 : 860);
   }
-  function listo() { setTimeout(fin, Math.max(0, min - (Date.now() - t0))); }
+  function listo() { if (--falta > 0) return; setTimeout(fin, Math.max(0, min - (Date.now() - t0))); }
+  ${esperar ? `addEventListener('${esperar}', listo, { once: true });` : ''}
   if (document.readyState === 'complete') listo(); else addEventListener('load', listo);
-  setTimeout(fin, 3000);
+  setTimeout(fin, ${max});
 })();`
 
-const CARGA_HTML = `
+const cargaHtml = (frase: string) => `
     <div id="ik-carga" aria-hidden="true">
       <div class="ikc-in">
         <div class="ikc-flor">
           <svg class="ikc-aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" /></svg>
           <img src="${isotipo}" alt="" width="220" height="216" />
         </div>
-        <p class="ikc-frase">${letras}<b>.</b><b>.</b><b>.</b></p>
+        <p class="ikc-frase">${letrasDe(frase)}<b>.</b><b>.</b><b>.</b></p>
         <p class="ikc-marca">Ikorart · Estudio floral</p>
       </div>
     </div>`
@@ -133,9 +142,9 @@ function cabeza(): Plugin {
         const nombre = ctx.filename.split(/[\\/]/).pop()!.replace(/\.html$/, '')
         const publica = PUBLICAS.includes(nombre)
         const estilo = `    <style>${TRANSICION}${publica ? CARGA_CSS : ''}\n    </style>\n`
-        const script = publica ? `    <script>${CARGA_JS}</script>\n` : ''
+        const script = publica ? `    <script>${cargaJs(cargaDe(nombre))}</script>\n` : ''
         html = html.replace('</head>', `${estilo}${script}  </head>`)
-        if (publica) html = html.replace(/<body([^>]*)>/, `<body$1>${CARGA_HTML}`)
+        if (publica) html = html.replace(/<body([^>]*)>/, `<body$1>${cargaHtml(cargaDe(nombre).frase)}`)
         return html
       },
     },
