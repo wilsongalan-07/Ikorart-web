@@ -93,7 +93,7 @@ ollama_instalar() {
   cat > /etc/systemd/system/ollama.service.d/ikorart.conf <<'UNIT'
 [Service]
 Environment=OLLAMA_HOST=127.0.0.1:11434
-Environment=OLLAMA_KEEP_ALIVE=5m
+Environment=OLLAMA_KEEP_ALIVE=30m
 Environment=OLLAMA_NUM_PARALLEL=1
 Environment=OLLAMA_MAX_LOADED_MODELS=1
 CPUQuota=400%
@@ -320,13 +320,13 @@ proxy_instagram() {
 probar() {
   local texto="${1:-Hola, ¿cuánto cuesta un ramo de girasoles y hacen delivery a Mañongo?}"
   echo "   Cliente: $texto"
-  echo "   (pensando… la primera vez puede tardar hasta un minuto)"
+  echo "   (pensando… la primera vez puede tardar unos minutos: la IA lee todo el catálogo)"
   T="$texto" K="$(env_lee BOT_CLAVE "$ENV")" python3 - "$PUERTO" <<'PY'
 import json, os, sys, urllib.request, urllib.error
 b = json.dumps({"texto": os.environ["T"], "canal": "whatsapp"}).encode()
 h = {"Content-Type": "application/json", "X-Clave": os.environ["K"]}
 try:
-    r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=300))
+    r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/probar", b, h), timeout=700))
 except urllib.error.HTTPError as e:
     try: msg = json.load(e).get("error")
     except Exception: msg = None

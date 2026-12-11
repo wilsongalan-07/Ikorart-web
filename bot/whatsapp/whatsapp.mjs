@@ -47,7 +47,7 @@ export async function nucleo(ruta, cuerpo) {
     method: cuerpo === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Clave': C.clave },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
-    signal: AbortSignal.timeout(240000),
+    signal: AbortSignal.timeout(660000),
   })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(`núcleo ${ruta}: ${j.error || r.status}`)

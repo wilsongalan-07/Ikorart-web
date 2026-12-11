@@ -55,7 +55,7 @@ def dormir(s):
 def nucleo(ruta, cuerpo=None):
     datos = None if cuerpo is None else json.dumps(cuerpo).encode()
     req = urllib.request.Request(C["nucleo"] + ruta, datos, {"Content-Type": "application/json", "X-Clave": C["clave"]})
-    with urllib.request.urlopen(req, timeout=240) as r:
+    with urllib.request.urlopen(req, timeout=660) as r:
         return json.load(r)
 
 

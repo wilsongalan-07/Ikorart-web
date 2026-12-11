@@ -25,6 +25,8 @@ const C = {
   datos: E.DATOS || '/var/www/ikorart/actual/.bot/datos.json',
   zona: E.ZONA || 'America/Caracas',
   maxPorNoche: Number(E.MAX_POR_NOCHE || 8),    // respuestas del bot por cliente en 12 horas
+  hilos: Number(E.HILOS || 4),                  // núcleos para la IA: igual al límite de CPU de Ollama (400 %)
+  esperaIA: Number(E.ESPERA_IA_S || 600) * 1000, // tiempo máximo de una respuesta de la IA
 }
 export const CANALES = ['whatsapp', 'instagram']
 const log = (...a) => console.log(new Date().toISOString(), ...a)
@@ -118,17 +120,16 @@ export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
     '',
     'REGLAS',
     '- Responde siempre en español, con calidez y en pocas palabras: de 1 a 4 frases. Como mucho un emoji.',
-    `- Usa SOLO la información de abajo. Si algo no está ahí, no lo inventes: di que el equipo le responde a partir de las ${d.horario.abre}.`,
+    `- Usa SOLO la información de abajo. Si algo no está ahí, no lo inventes: di que el equipo le responde a partir de las ${d.horario.abre}`,
     `- No confirmes pedidos, pagos, colores disponibles ni horas de entrega: eso lo confirma el equipo ${confirma} en horario de atención.`,
     `- Para pedir: puede elegir su ramo en ${sitio}/catalogo y enviar el pedido por WhatsApp (${wa}), o dejar aquí el ramo, la fecha, la zona de entrega y la dedicatoria para que el equipo lo confirme en la mañana.`,
     `- No escribas datos bancarios ni de pago: están en ${sitio}/pagos.`,
     '- Si piden hablar con una persona, di que el equipo le escribe en cuanto abra.',
     '- Si el cliente envió una foto, audio, video o archivo (lo verás entre corchetes), no puedes verlo ni oírlo: dile que el equipo lo revisa en la mañana o pídele que lo escriba.',
     '- No hables de temas que no sean de la floristería. No uses formato markdown (ni asteriscos ni listas).',
-    primera ? '- Es el primer mensaje de este cliente esta noche: preséntate en una frase como el asistente automático de Ikorart.' : '- Ya te presentaste antes en esta conversación: no lo repitas.',
     '',
     'INFORMACIÓN DE IKORART',
-    `Horario de atención: ${d.horario.abre} a ${d.horario.cierra}. Pedidos con mínimo ${d.anticipacionDias} día(s) de anticipación.`,
+    `Horario de atención: de ${d.horario.abre} a ${d.horario.cierra}; pedidos con mínimo ${d.anticipacionDias} día(s) de anticipación.`,
     `Servicios: ${d.servicios.join(', ')}.`,
     'Catálogo (precios en dólares; en bolívares se calcula a la tasa euro del BCV del día y se confirma antes de pagar):',
     ...lista.map((r) => `- ${r.nombre} (${r.categoria}): ${r.flores}, $${r.precio}. ${r.descripcion}${r.disponible ? '' : ' AGOTADO por ahora.'}`),
@@ -139,6 +140,9 @@ export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
     'Preguntas frecuentes:',
     ...d.preguntas.map((q) => `- ${q.p} ${q.r}`),
     ...(extra?.trim() ? ['', 'INFORMACIÓN ADICIONAL DEL EQUIPO (tiene prioridad):', extra.trim()] : []),
+    // lo que cambia en cada conversación va al final: así la IA reutiliza lo ya leído y responde más rápido
+    '',
+    primera ? 'NOTA: es el primer mensaje de este cliente esta noche: preséntate en una frase como el asistente automático de Ikorart.' : 'NOTA: ya te presentaste antes en esta conversación: no lo repitas.',
   ].join('\n')
 }
 
@@ -151,7 +155,7 @@ export function limpiar(t) {
 // un solo pensamiento a la vez: la IA usa varios núcleos y no debe quitarle recursos a la web
 let turno = Promise.resolve()
 function enCola(fn) { const p = turno.then(fn, fn); turno = p.catch(() => {}); return p }
-async function pensar(sistema, historial) {
+async function pensar(sistema, historial, maxTokens = 320) {
   const mensajes = [{ role: 'system', content: sistema }]
   for (const m of historial) {
     const role = m.de === 'cliente' ? 'user' : 'assistant'
@@ -160,10 +164,10 @@ async function pensar(sistema, historial) {
     else mensajes.push({ role, content: m.texto })
   }
   const r = await fetch(`${C.ollama}/api/chat`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(180000),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(C.esperaIA),
     body: JSON.stringify({
-      model: C.modelo, messages: mensajes, stream: false, think: false, keep_alive: '5m',
-      options: { temperature: 0.3, num_ctx: 8192, num_predict: 320 },
+      model: C.modelo, messages: mensajes, stream: false, think: false, keep_alive: '30m',
+      options: { temperature: 0.3, num_ctx: 8192, num_predict: maxTokens, num_thread: C.hilos },
     }),
   })
   if (!r.ok) throw new Error(`Ollama ${r.status}: ${(await r.text()).slice(0, 200)}`)
@@ -211,6 +215,20 @@ export async function decidir({ canal, cliente, usuario, mensajes }) {
   if (!texto) throw new Error('la IA no devolvió texto')
   avisar(`Funcionando. Última respuesta pensada en ${Math.round((Date.now() - inicio) / 1000)} s.`)
   return { texto }
+}
+
+// En el horario del bot, mantiene la IA cargada y con las instrucciones ya leídas (la primera lectura
+// es lo más lento en un servidor sin tarjeta gráfica). Fuera del horario no hace nada y la IA se descarga sola.
+let calentado = 0
+async function calentar() {
+  try {
+    const a = await ajustes()
+    if (!a.activo || !enHorario(a) || Date.now() - calentado < 20 * 60000) return
+    calentado = Date.now()
+    const d = datosWeb(), inicio = Date.now()
+    await enCola(async () => pensar(instrucciones(d, await ramos(d), a.conocimiento, true), [{ de: 'cliente', texto: 'Hola' }], 1))
+    log(`IA lista en ${Math.round((Date.now() - inicio) / 1000)} s`)
+  } catch (e) { calentado = 0; log('calentar:', e.message) }
 }
 
 /* ------------------------------------------------------------------ servidor (solo 127.0.0.1) */
@@ -277,4 +295,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!C.supaClave) { console.error('Falta SUPABASE_SERVICE_KEY'); process.exit(1) }
   crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (modelo ${C.modelo})`))
   latido(); setInterval(latido, 60000)
+  calentar(); setInterval(calentar, 60000)
 }
