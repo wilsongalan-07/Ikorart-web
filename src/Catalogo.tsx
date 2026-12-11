@@ -6,7 +6,6 @@ import { ENTREGA_INICIAL, Entrega, Tarjeta, Total, extraEntrega, lineaTarjeta, l
 import { Pagina, urlDe, useLenisPagina } from './sitio'
 import { ULTIMO_RAMO, useRamos } from './ramos'
 import { registrar } from './metricas'
-import { lineaCuenta } from './cliente-api'
 
 const HASH = '#ramo-'
 const enlaceRamo = (r: Ramo) => `${location.origin}${location.pathname}${HASH}${r.id}`
@@ -169,7 +168,6 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
         : '¿Tienen disponibilidad? Quisiera coordinar la fecha de entrega.',
       color.trim() && `Color de preferencia: ${color.trim()}`,
       lineaTarjeta(tarjeta),
-      lineaCuenta(),
     ].filter(Boolean) as string[]
     registrar('pedido', {
       desde: 'ficha', ramo: shown.nombre, total, entrega: entrega.modo, zona: entrega.zona ?? (entrega.cotizar ? 'cotizar' : null),

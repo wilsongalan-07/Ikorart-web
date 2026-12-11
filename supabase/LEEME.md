@@ -161,3 +161,20 @@ Authentication → Users y ejecuta, cambiando el correo:
 ```sql
 insert into public.administradores (id) select id from auth.users where email = 'correo@ejemplo.com';
 ```
+
+---
+
+## Reseñas abiertas, sin cuentas (diciembre 2026)
+
+Las cuentas de clientes están desactivadas: la página ya no muestra «Mi cuenta» ni pide iniciar sesión,
+y `cuenta.html` lleva a las reseñas. Cualquiera puede dejar una reseña y se publica al instante.
+
+1. Supabase → **SQL Editor → New query**, pega todo `supabase/resenas-abiertas.sql` y pulsa **Run**.
+   No borra nada. Las reseñas que estaban «por revisar» siguen ocultas: publícalas desde el panel si quieres.
+2. Supabase → **Authentication → Sign In / Providers → Email**: desactiva **Allow new users to sign up**.
+   Tu usuario administrador sigue entrando al panel igual.
+3. En el panel, sección **Reseñas**: «Publicadas» y «Ocultas». Pulsa «Ocultar» o «Borrar» si alguna no debe verse.
+
+La base de datos sigue frenando el abuso: máximo 3 reseñas por hora desde la misma conexión, sin enlaces
+ni groserías. Los datos de clientes, compras y chat se quedan guardados por si algún día se reactivan.
+

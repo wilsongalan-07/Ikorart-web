@@ -11,7 +11,7 @@ const fecha = (s: string) =>
 export function PanelResenas({ pedir }: { pedir: Pedir }) {
   const [lista, setLista] = useState<Resena[] | null>(null)
   const [error, setError] = useState('')
-  const [filtro, setFiltro] = useState<'pendientes' | 'publicadas'>('pendientes')
+  const [filtro, setFiltro] = useState<'pendientes' | 'publicadas'>('publicadas')
 
   const cargar = useCallback(async () => {
     setError('')
@@ -44,18 +44,18 @@ export function PanelResenas({ pedir }: { pedir: Pedir }) {
       <div className="pn-head">
         <h1>Reseñas</h1>
         <div className="pn-filtros" role="group" aria-label="Estado">
-          <button type="button" aria-pressed={filtro === 'pendientes'} onClick={() => setFiltro('pendientes')}>Por revisar ({pendientes.length})</button>
+          <button type="button" aria-pressed={filtro === 'pendientes'} onClick={() => setFiltro('pendientes')}>Ocultas ({pendientes.length})</button>
           <button type="button" aria-pressed={filtro === 'publicadas'} onClick={() => setFiltro('publicadas')}>Publicadas ({publicadas.length})</button>
         </div>
       </div>
       <p className="pn-nota pn-nota--top">
-        Las reseñas nuevas no se ven en la página hasta que las publicas. Solo pueden escribirlas clientes con cuenta,
-        y aquí ves quién la envió.
+        Las reseñas nuevas se publican solas al enviarlas, sin cuenta. Si una no debe verse, pulsa «Ocultar»
+        (pasa a «Ocultas») o bórrala.
       </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
       {!lista && !error && <p className="pn-vacio">Cargando reseñas…</p>}
       {lista && !ver.length && !error && (
-        <p className="pn-vacio">{filtro === 'pendientes' ? 'No hay reseñas por revisar.' : 'Aún no has publicado reseñas.'}</p>
+        <p className="pn-vacio">{filtro === 'pendientes' ? 'No hay reseñas ocultas.' : 'Aún no hay reseñas publicadas.'}</p>
       )}
       <ul className="pn-resenas" key={filtro}>
         {ver.map((x) => (
@@ -70,7 +70,7 @@ export function PanelResenas({ pedir }: { pedir: Pedir }) {
             </p>
             {x.clientes
               ? <p className="pn-resena__c">Cliente: <strong>{x.clientes.nombre}</strong> · {x.clientes.correo}</p>
-              : <p className="pn-resena__c">Sin cuenta de cliente (anterior a las cuentas, o la cuenta se borró)</p>}
+              : null}
             <div className="pn-resena__acc">
               {x.aprobada
                 ? <button type="button" className="ik-btn" onClick={() => publicar(x, false)}>Ocultar</button>

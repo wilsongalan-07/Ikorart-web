@@ -9,8 +9,6 @@ import { API, NO_ADMIN, TZ, base, crearPedir, esAdmin, guardarSesion, leerSesion
 import { PanelCatalogo } from './PanelCatalogo'
 import { PanelResenas } from './PanelResenas'
 import { PanelJardin } from './PanelJardin'
-import { PanelClientes } from './PanelClientes'
-import { PanelChat } from './PanelChat'
 import { EXCLUIR_KEY } from './metricas'
 import logoCrema from './assets/logo-crema.png'
 
@@ -236,26 +234,13 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
   const [act, setAct] = useState(0)
   const [verFilas, setVerFilas] = useState(40)
   const dias = PERIODOS.find((p) => p.id === periodo)!.dias
-  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas' | 'jardin' | 'clientes' | 'chat'>(() => {
+  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas' | 'jardin'>(() => {
     const h = location.hash.slice(1)
-    return h === 'catalogo' || h === 'resenas' || h === 'jardin' || h === 'clientes' || h === 'chat' ? h : 'metricas'
+    return h === 'catalogo' || h === 'resenas' || h === 'jardin' ? h : 'metricas'
   })
-  const [chatCon, setChatCon] = useState<string | null>(null)
-  const [sinLeer, setSinLeer] = useState(0)
   const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'metricas' ? location.pathname : `#${p}`) }
   const pedir = useMemo(() => crearPedir(sesion, renovar, onSalir), [sesion, renovar, onSalir])
 
-  // mensajes de clientes sin leer: el número aparece en la pestaña Chat
-  const contarSinLeer = useCallback(async () => {
-    const r = await pedir('/rest/v1/mensajes?select=id&de=eq.cliente&leido=eq.false', { headers: { Prefer: 'count=exact', Range: '0-0' } }).catch(() => null)
-    const total = Number(r?.headers.get('content-range')?.split('/')[1])
-    if (r && (r.ok || r.status === 206) && Number.isFinite(total)) setSinLeer(total)
-  }, [pedir])
-  useEffect(() => {
-    contarSinLeer()
-    const t = window.setInterval(() => { if (!document.hidden) contarSinLeer() }, 30000)
-    return () => window.clearInterval(t)
-  }, [contarSinLeer])
 
   useEffect(() => {
     let vivo = true
@@ -343,9 +328,9 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       <header className="pn-top">
         <img src={logoCrema} alt="Ikorart — Estudio Floral" width={1200} height={379} />
         <nav className="pn-tabs" aria-label="Secciones del panel">
-          {([['metricas', 'Métricas'], ['clientes', 'Clientes'], ['chat', 'Chat'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
+          {([['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
             <button key={id} type="button" aria-pressed={pestana === id} onClick={() => irA(id)}>
-              {n}{id === 'chat' && sinLeer > 0 && <span className="pn-tabs__b" aria-label={`${sinLeer} sin leer`}>{sinLeer}</span>}
+              {n}
             </button>
           ))}
         </nav>
@@ -358,8 +343,6 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       {pestana === 'catalogo' && <main className="pn-main pn-cambio"><PanelCatalogo pedir={pedir} /></main>}
       {pestana === 'resenas' && <main className="pn-main pn-cambio"><PanelResenas pedir={pedir} /></main>}
       {pestana === 'jardin' && <main className="pn-main pn-cambio"><PanelJardin pedir={pedir} /></main>}
-      {pestana === 'clientes' && <main className="pn-main pn-cambio"><PanelClientes pedir={pedir} abrirChat={(id) => { setChatCon(id); irA('chat') }} /></main>}
-      {pestana === 'chat' && <main className="pn-main pn-cambio"><PanelChat pedir={pedir} inicial={chatCon} alLeer={contarSinLeer} /></main>}
       {pestana === 'metricas' && <main className="pn-main pn-cambio">
         <div className="pn-head">
           <h1>Métricas del sitio</h1>

@@ -8,7 +8,6 @@ import { MARCA, horarioTexto, igLink, waLink } from './ikorart.config'
 import { registrar, registrarVista } from './metricas'
 import { TasaProvider } from './tasa'
 import { TasaCorta } from './pedido'
-import { leerSesion } from './cliente-api'
 import { FabWhatsApp, Flecha, INICIO_URL, PAGINAS, Pie, useLenis, usePrefersReducedMotion, useRevelar, type PaginaId } from './comun'
 export { PAGINAS, type PaginaId }
 import logoCrema from './assets/logo-crema.png'
@@ -101,27 +100,6 @@ export function Menu({ actual, lenis, flotante }: { actual: PaginaId; lenis?: Re
 }
 
 /* ---------------------------------------------------------- cabecera */
-/** Acceso a la cuenta del cliente; con sesión iniciada lleva un punto champán. */
-function BotonCuenta({ actual }: { actual: boolean }) {
-  const [dentro, setDentro] = useState(() => leerSesion() != null)
-  useEffect(() => {
-    const ver = () => setDentro(leerSesion() != null)
-    window.addEventListener('ik:cuenta', ver)
-    window.addEventListener('storage', ver)
-    return () => { window.removeEventListener('ik:cuenta', ver); window.removeEventListener('storage', ver) }
-  }, [])
-  return (
-    <a className={`ik-cuenta-btn${dentro ? ' is-dentro' : ''}`} href={urlDe('cuenta')} aria-current={actual ? 'page' : undefined}
-      aria-label={dentro ? 'Mi cuenta (sesión iniciada)' : 'Mi cuenta: iniciar sesión o registrarte'}>
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
-        <path d="M4.8 19.5c1.2-3.4 4-5.2 7.2-5.2s6 1.8 7.2 5.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      </svg>
-      <span className="ik-cuenta-btn__t">{dentro ? 'Mi cuenta' : 'Entrar'}</span>
-    </a>
-  )
-}
-
 function Cabecera({ actual, conTasa, lenis }: { actual: PaginaId; conTasa?: boolean; lenis: RefObject<Lenis | null> }) {
   return (
     <header className="ik-top">
@@ -129,13 +107,12 @@ function Cabecera({ actual, conTasa, lenis }: { actual: PaginaId; conTasa?: bool
         <img src={logoCrema} alt={`${MARCA.nombre} — ${MARCA.lema}`} width={1200} height={379} />
       </a>
       <nav className="ik-top__nav" aria-label="Páginas">
-        {PAGINAS.filter((p) => p.id !== 'inicio' && p.id !== 'cuenta').map((p) => (
+        {PAGINAS.filter((p) => p.id !== 'inicio').map((p) => (
           <a key={p.id} href={p.href} aria-current={p.id === actual ? 'page' : undefined}>{p.nombre}</a>
         ))}
       </nav>
       <div className="ik-top__r">
         {conTasa && <TasaCorta />}
-        <BotonCuenta actual={actual === 'cuenta'} />
         <Menu actual={actual} lenis={lenis} />
       </div>
     </header>

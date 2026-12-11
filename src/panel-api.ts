@@ -22,7 +22,7 @@ export async function esAdmin(token: string): Promise<boolean> {
   if (!r?.ok) return false
   return (await r.json().catch(() => false)) === true
 }
-export const NO_ADMIN = 'Esta cuenta no es de administrador. Si eres cliente, entra en «Mi cuenta» desde la página.'
+export const NO_ADMIN = 'Esta cuenta no es de administrador.'
 export const leerSesion = (): Sesion | null => {
   try { return JSON.parse(sessionStorage.getItem(SES_KEY) || 'null') } catch { return null }
 }

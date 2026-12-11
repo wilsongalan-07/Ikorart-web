@@ -1,6 +1,6 @@
 /**
- * Reseñas reales de clientes. Solo las deja un cliente con sesión iniciada; se publica cuando la aprobamos
- * desde el panel privado (tabla `resenas`, ver supabase/catalogo-resenas.sql).
+ * Reseñas reales de clientes. Cualquiera puede dejar una, sin cuenta, y se publica al momento.
+ * Desde el panel privado se pueden ocultar o borrar (tabla `resenas`, ver supabase/resenas-abiertas.sql).
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { INSTAGRAM_FEED, JARDIN, MARCA, igLink } from './ikorart.config'
@@ -10,7 +10,6 @@ import { useRamos } from './ramos'
 import { Instagram } from './Instagram'
 import { registrar } from './metricas'
 import { esOfensivo } from './filtro'
-import { dejarResena, firma, leerSesion, miFicha, type SesionCliente } from './cliente-api'
 
 type Resena = { id: number; creado: string; nombre: string; estrellas: number; texto: string; ramo: string | null }
 
@@ -66,6 +65,7 @@ function ElegirEstrellas({ valor, onChange }: { valor: number; onChange: (n: num
 /* ---------------------------------------------------------------- datos */
 function useResenas() {
   const [lista, setLista] = useState<Resena[] | null>(null)
+  const [vuelta, setVuelta] = useState(0)
   useEffect(() => {
     if (!listo) { setLista([]); return }
     fetch(`${API}/rest/v1/resenas?select=id,creado,nombre,estrellas,texto,ramo&aprobada=is.true&order=creado.desc&limit=200`, {
@@ -74,8 +74,8 @@ function useResenas() {
       .then((r) => (r.ok ? r.json() : []))
       .then((l: Resena[]) => setLista(Array.isArray(l) ? l : []))
       .catch(() => setLista([]))
-  }, [])
-  return lista
+  }, [vuelta])
+  return [lista, () => setVuelta((v) => v + 1)] as const
 }
 
 /* -------------------------------------------------------------- resumen */
@@ -149,57 +149,15 @@ function revisarTexto(t: string) {
   return null
 }
 
-/** Sesión del cliente, al día si entra o sale en otra pestaña. */
-function useSesion() {
-  const [s, setS] = useState<SesionCliente | null>(() => leerSesion())
-  useEffect(() => {
-    const f = () => setS(leerSesion())
-    window.addEventListener('ik:cuenta', f)
-    window.addEventListener('storage', f)
-    return () => { window.removeEventListener('ik:cuenta', f); window.removeEventListener('storage', f) }
-  }, [])
-  return s
-}
-
-function SinSesion() {
-  return (
-    <div className="ik-dejar__cerrado ik-cambio">
-      <svg className="ik-gracias__flor" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
-        {[0, 72, 144, 216, 288].map((a, i) => (
-          <ellipse key={a} cx="24" cy="13" rx="6" ry="10" transform={`rotate(${a} 24 24)`} style={{ ['--i' as string]: i }} />
-        ))}
-        <circle cx="24" cy="24" r="3.5" />
-      </svg>
-      <h3>Inicia sesión para dejar tu <em>reseña</em></h3>
-      <p>
-        Solo los clientes con cuenta pueden opinar: así cada reseña es de alguien que de verdad recibió un ramo
-        de {MARCA.nombre}. Después la ves en tu cuenta, con su estado.
-      </p>
-      <div className="ik-dejar__acc">
-        <a className="ik-btn ik-btn--solid" href="./cuenta.html?volver=resenas">Iniciar sesión <Flecha dir="e" /></a>
-        <a className="ik-btn" href="./cuenta.html?volver=resenas#registro">Crear mi cuenta</a>
-      </div>
-    </div>
-  )
-}
-
-function Dejar() {
+function Dejar({ alPublicar }: { alPublicar: () => void }) {
   const ramos = useRamos()
-  const sesion = useSesion()
   const [estrellas, setEstrellas] = useState(0)
   const [nombre, setNombre] = useState('')
   const [ramo, setRamo] = useState('')
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<'listo' | 'enviando' | 'ok'>('listo')
   const [error, setError] = useState('')
-
-  // con sesión, la firma sale de su ficha («Andrea P.»); puede cambiarla
-  useEffect(() => {
-    if (!sesion) return
-    let vivo = true
-    miFicha(sesion.id).then((f) => { if (vivo && f) setNombre((n) => n || firma(f.nombre)) }).catch(() => {})
-    return () => { vivo = false }
-  }, [sesion])
+  const [trampa, setTrampa] = useState('')
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
@@ -211,6 +169,7 @@ function Dejar() {
     if (t.length < MIN) return setError(`Cuéntanos un poco más: mínimo ${MIN} caracteres.`)
     const malo = revisarTexto(`${nom} ${t}`)
     if (malo) return setError(malo)
+    if (trampa) { setEstado('ok'); return } // un robot llenó el campo oculto
     try {
       const ultima = Number(localStorage.getItem(ENVIADA) || 0)
       if (Date.now() - ultima < 60_000) return setError('Ya enviaste una reseña hace un momento. Gracias.')
@@ -218,14 +177,23 @@ function Dejar() {
     if (!listo) return setError('Las reseñas aún no están activas. Escríbenos por WhatsApp.')
     setEstado('enviando')
     try {
-      await dejarResena({ nombre: nom, estrellas, texto: t, ramo: ramo || null })
+      const r = await fetch(`${API}/rest/v1/resenas`, {
+        method: 'POST',
+        headers: { apikey: JARDIN.clave, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ nombre: nom, estrellas, texto: t, ramo: ramo || null }),
+      })
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}))
+        const m = String(j.message ?? '')
+        throw new Error(/Demasiadas|groserías|enlaces/.test(m) ? m : 'No pudimos enviar tu reseña. Intenta de nuevo en un rato.')
+      }
       try { localStorage.setItem(ENVIADA, String(Date.now())) } catch { /* nada */ }
       registrar('resena', { estrellas, ramo: ramo || null })
       setEstado('ok')
+      alPublicar()
     } catch (err) {
       setEstado('listo')
-      const m = (err as Error).message
-      setError(m === 'sesion' ? 'Tu sesión venció. Vuelve a iniciar sesión para enviar tu reseña.' : m)
+      setError((err as Error).message)
     }
   }
 
@@ -234,14 +202,12 @@ function Dejar() {
       <div className="ik-pagos__head">
         <h2 id="dejar-t" className="ik-h2">Deja tu reseña</h2>
         <p className="ik-lead">
-          ¿Cómo te fue con tu ramo? Tu opinión ayuda a otras personas a elegir. Se escribe con tu cuenta de cliente
-          y la publicamos después de revisarla.
+          ¿Cómo te fue con tu ramo? Tu opinión ayuda a otras personas a elegir. No necesitas cuenta:
+          tu reseña aparece en la página al enviarla.
         </p>
       </div>
       <div className="ik-dejar__marco ik-marco ik-escena">
-        {!sesion ? (
-          <SinSesion />
-        ) : estado === 'ok' ? (
+        {estado === 'ok' ? (
           <div className="ik-gracias ik-cambio" role="status">
             <svg className="ik-gracias__flor" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
               {[0, 72, 144, 216, 288].map((a, i) => (
@@ -250,12 +216,10 @@ function Dejar() {
               <circle cx="24" cy="24" r="3.5" />
             </svg>
             <h3>Gracias, {nombre.trim().split(' ')[0]}.</h3>
-            <p>Recibimos tu reseña. Aparecerá aquí cuando la revisemos; mientras, la ves en tu cuenta como «En revisión».</p>
-            <a className="ik-btn" href="./cuenta.html#resenas">Ver mis reseñas <Flecha dir="e" /></a>
+            <p>Tu reseña ya está publicada. Gracias por contarnos cómo te fue.</p>
           </div>
         ) : (
           <form className="ik-dejar__f" onSubmit={enviar} noValidate>
-            <p className="ik-dejar__quien">Escribes con tu cuenta <strong>{sesion.email}</strong></p>
             <ElegirEstrellas valor={estrellas} onChange={setEstrellas} />
             <div className="ik-dejar__fila">
               <label>
@@ -277,6 +241,10 @@ function Dejar() {
                 placeholder="¿Cómo llegó el ramo? ¿Qué le pareció a quien lo recibió?" />
               <small className="ik-dejar__cuenta">{texto.trim().length}/{MAX}</small>
             </label>
+            <label className="ik-trampa" aria-hidden="true">
+              <span>No llenar</span>
+              <input tabIndex={-1} autoComplete="off" value={trampa} onChange={(e) => setTrampa(e.target.value)} />
+            </label>
             {error && <p className="ik-dejar__error ik-cambio" role="alert">{error}</p>}
             <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide" disabled={estado === 'enviando'}>
               {estado === 'enviando' ? 'Enviando…' : <>Enviar reseña <Flecha /></>}
@@ -289,7 +257,7 @@ function Dejar() {
 }
 
 export default function PaginaResenas() {
-  const lista = useResenas()
+  const [lista, recargar] = useResenas()
   return (
     <Pagina id="resenas">
       <section className="ik-sec ik-sec--portada ik-res-top" aria-label="Reseñas">
@@ -306,7 +274,7 @@ export default function PaginaResenas() {
           <Lista lista={lista} />
         </section>
       )}
-      <Dejar />
+      <Dejar alPublicar={recargar} />
       <Instagram feed={INSTAGRAM_FEED} usuario={MARCA.instagram} enlace={igLink} />
     </Pagina>
   )
