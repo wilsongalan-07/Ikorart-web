@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Ikorart · conector de Instagram del asistente nocturno.
+
+Entra a la cuenta de Instagram del negocio con usuario y contraseña (una sola vez; la contraseña NO se
+guarda, solo la sesión) y revisa los mensajes directos. No usa la API de Meta: es una conexión NO oficial
+(librería instagrapi) y Instagram puede pedir verificaciones o limitar cuentas que actúen como robots, así
+que este conector va muy despacio a propósito:
+  · Solo trabaja dentro del horario del panel. Fuera de él no hace NINGUNA petición a Instagram.
+  · Revisa la bandeja cada 2 a 5 minutos (al azar), solo los chats sin leer y las solicitudes de mensaje.
+  · Solo responde a quien le escribe, en chats de una persona (nunca grupos) y nunca inicia conversaciones.
+  · Antes de responder marca como visto, espera y «escribe» un rato acorde al largo del mensaje; deja al
+    menos 45 s entre respuestas y como máximo 12 por hora en total.
+  · Si alguien del equipo escribió en ese chat en las últimas 12 horas, no se mete.
+  · Si Instagram pide verificación o pide esperar, se detiene solo y lo avisa en el panel.
+
+Uso:
+  instagram.py vincular     pide usuario, contraseña y el código de verificación si Instagram lo pide
+  instagram.py              servicio (lo arranca systemd: ikorart-bot-instagram)
+"""
+
+import datetime
+import getpass
+import json
+import os
+import random
+import sys
+import time
+import urllib.request
+
+E = os.environ
+ESCALA = float(E.get("ESCALA_TIEMPO", "1"))  # solo para pruebas: acelera todas las esperas
+C = {
+    "nucleo": E.get("NUCLEO_URL", f"http://127.0.0.1:{E.get('PUERTO', '8787')}").rstrip("/"),
+    "clave": E.get("BOT_CLAVE", ""),
+    "sesion": E.get("IG_SESION", "/var/lib/ikorart-bot/instagram.json"),
+    "estado": E.get("IG_ESTADO", "/var/lib/ikorart-bot/instagram-estado.json"),
+    "proxy": E.get("IG_PROXY", ""),  # opcional: proxy residencial o móvil (http://usuario:clave@host:puerto)
+    "revisar": (float(E.get("IG_REVISAR_MIN_S", "120")), float(E.get("IG_REVISAR_MAX_S", "300"))),
+    "silencio": float(E.get("IG_SILENCIO_S", "25")),  # el último mensaje del cliente debe tener esta edad
+    "separacion": float(E.get("IG_SEPARACION_S", "45")),
+    "max_hora": int(E.get("IG_MAX_HORA", "12")),
+    "edad_max": float(E.get("IG_EDAD_MAX_MIN", "60")) * 60,
+    "pausa_humano": float(E.get("PAUSA_HUMANO_H", "12")) * 3600,
+}
+
+
+def log(*a):
+    print(datetime.datetime.now().isoformat(timespec="seconds"), "[instagram]", *a, flush=True)
+
+
+def dormir(s):
+    time.sleep(max(0.0, s) * ESCALA)
+
+
+def nucleo(ruta, cuerpo=None):
+    datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+    req = urllib.request.Request(C["nucleo"] + ruta, datos, {"Content-Type": "application/json", "X-Clave": C["clave"]})
+    with urllib.request.urlopen(req, timeout=240) as r:
+        return json.load(r)
+
+
+def avisar(texto, conectado):
+    try:
+        nucleo("/estado", {"canal": "instagram", "estado": texto, "conectado": conectado})
+    except Exception as e:  # el núcleo puede estar reiniciándose
+        log("estado:", e)
+
+
+def segundos(ts):
+    """Edad de un mensaje en segundos (instagrapi da la hora sin zona, en hora local del servidor)."""
+    return time.time() - ts.timestamp()
+
+
+TIPOS = {
+    "media": "[envió una foto]", "raven_media": "[envió una foto temporal]", "voice_media": "[envió una nota de voz]",
+    "clip": "[compartió un reel]", "xma_clip": "[compartió un reel]", "media_share": "[compartió una publicación]",
+    "xma_media_share": "[compartió una publicación]", "story_share": "[compartió una historia]",
+    "xma_story_share": "[compartió una historia]", "reel_share": "[respondió a una historia]",
+    "animated_media": "[envió un GIF]", "link": None, "location": "[envió una ubicación]",
+}
+
+
+def texto_de(m):
+    """Lo que el cliente escribió. Lo que no es texto se describe; los «me gusta» y reacciones se ignoran."""
+    if m.text:
+        return m.text
+    t = m.item_type or ""
+    if t == "link" and m.link:
+        return getattr(m.link, "text", "") or "[envió un enlace]"
+    return TIPOS.get(t) or ""
+
+
+def es_propio(m, propio):
+    return bool(m.is_sent_by_viewer) or (m.user_id is not None and str(m.user_id) == propio)
+
+
+class Conector:
+    def __init__(self, cl, guardar_estado=True):
+        self.cl = cl
+        self.guardar = guardar_estado
+        self.envios = []
+        self.ultimo_envio = 0.0
+        self.mem = self._leer()
+
+    # -- memoria entre reinicios: qué mensajes ya se atendieron y cuáles mandó el bot
+    def _leer(self):
+        try:
+            with open(C["estado"]) as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            m = {}
+        m.setdefault("hilos", {})
+        m.setdefault("bot", [])
+        return m
+
+    def _escribir(self):
+        if not self.guardar:
+            return
+        self.mem["bot"] = self.mem["bot"][-500:]
+        tmp = C["estado"] + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.mem, f)
+        os.replace(tmp, C["estado"])
+
+    # -- una vuelta por la bandeja
+    def revisar(self):
+        propio = str(self.cl.user_id)
+        hilos = list(self.cl.direct_threads(amount=10, selected_filter="unread", thread_message_limit=10))
+        dormir(random.uniform(2, 5))
+        # solicitudes de mensaje (clientes que no siguen la cuenta): se aceptan solo si traen texto
+        for t in self.cl.direct_pending_inbox(amount=5):
+            if t.is_group or not any(texto_de(m) and not es_propio(m, propio) for m in t.messages):
+                continue
+            dormir(random.uniform(3, 8))
+            self.cl.direct_pending_approve(int(t.id))
+            log(f"solicitud de mensaje aceptada ({t.users[0].username if t.users else t.id})")
+            hilos.append(t)
+        hilos.sort(key=lambda t: t.last_activity_at or datetime.datetime.min)
+        for t in hilos:
+            self.hilo(t, propio)
+
+    def hilo(self, t, propio):
+        if t.is_group or not t.users:
+            return
+        tid = str(t.id)
+        otro = t.users[0]
+        cliente, usuario = str(otro.pk), otro.username
+        msgs = sorted(t.messages, key=lambda m: m.timestamp)
+        bot = set(self.mem["bot"])
+        # ¿escribió alguien del equipo hace poco? entonces el bot no se mete
+        equipo = [m for m in msgs if es_propio(m, propio) and str(m.id) not in bot]
+        if any(segundos(m.timestamp) < C["pausa_humano"] for m in equipo):
+            for m in equipo:
+                if segundos(m.timestamp) < C["pausa_humano"]:
+                    try:
+                        nucleo("/humano", {"canal": "instagram", "cliente": cliente, "usuario": usuario,
+                                           "texto": texto_de(m) or "[adjunto]", "mid": str(m.id)})
+                    except Exception as e:
+                        log("humano:", e)
+            return
+        # mensajes del cliente después de la última respuesta, que aún no se atendieron
+        ultimo_propio = max((m.timestamp for m in msgs if es_propio(m, propio)), default=None)
+        visto = self.mem["hilos"].get(tid, 0)
+        nuevos = [m for m in msgs if not es_propio(m, propio) and texto_de(m)
+                  and (ultimo_propio is None or m.timestamp > ultimo_propio)
+                  and m.timestamp.timestamp() > visto and segundos(m.timestamp) < C["edad_max"]]
+        if not nuevos:
+            return
+        if segundos(nuevos[-1].timestamp) < C["silencio"]:
+            return  # aún está escribiendo: en la próxima vuelta
+        r = nucleo("/responder", {"canal": "instagram", "cliente": cliente, "usuario": usuario,
+                                  "mensajes": [{"texto": texto_de(m)[:2000], "mid": str(m.id)} for m in nuevos]})
+        self.mem["hilos"][tid] = nuevos[-1].timestamp.timestamp()
+        self._escribir()
+        texto = r.get("texto")
+        if not texto:
+            if r.get("motivo"):
+                log(f"no responde a @{usuario}: {r['motivo']}")
+            return
+        hace_hora = time.time() - 3600
+        self.envios = [x for x in self.envios if x > hace_hora]
+        if len(self.envios) >= C["max_hora"]:
+            log(f"pausa: ya respondió {C['max_hora']} mensajes en la última hora")
+            return
+        # como una persona: separa las respuestas, abre el chat, «escribe» un rato y envía
+        espera = self.ultimo_envio + random.uniform(C["separacion"], C["separacion"] * 1.6) - time.time()
+        dormir(espera)
+        self.cl.direct_send_seen(int(t.id))
+        dormir(random.uniform(3, 8) + min(15, max(4, len(texto) * 0.06)))
+        enviado = self.cl.direct_send(texto, thread_ids=[int(t.id)])
+        mid = str(getattr(enviado, "id", "") or "")
+        if mid:
+            self.mem["bot"].append(mid)
+        self.ultimo_envio = time.time()
+        self.envios.append(self.ultimo_envio)
+        self._escribir()
+        try:
+            nucleo("/enviado", {"canal": "instagram", "cliente": cliente, "usuario": usuario, "texto": texto, "mid": mid or None})
+        except Exception as e:
+            log("enviado:", e)
+        log(f"respondió a @{usuario}")
+
+
+def nuevo_cliente():
+    from instagrapi import Client
+
+    cl = Client()
+    cl.delay_range = [2, 6]  # pausa al azar entre peticiones, como una persona
+    cl.set_locale("es_VE")
+    cl.set_country("VE")
+    cl.set_country_code(58)
+    cl.set_timezone_offset(-4 * 3600)
+    if C["proxy"]:
+        cl.set_proxy(C["proxy"])
+    return cl
+
+
+def vincular():
+    from instagrapi.exceptions import BadPassword, ChallengeError, TwoFactorRequired
+
+    print("\nEntrar a Instagram. La contraseña no se muestra al escribir y NO se guarda (solo la sesión).")
+    usuario = input("   Usuario de Instagram (sin @): ").strip().lstrip("@")
+    clave = getpass.getpass("   Contraseña: ")
+    cl = nuevo_cliente()
+    if os.path.exists(C["sesion"]):  # mismo «teléfono» que la vez anterior: Instagram lo ve menos raro
+        try:
+            viejo = json.load(open(C["sesion"]))
+            cl.set_uuids(viejo.get("uuids", {}))
+            cl.set_device(viejo.get("device_settings", {}))
+        except Exception:
+            pass
+
+    def pedir_codigo(_usuario, via):
+        medio = {0: "SMS", 1: "correo"}.get(int(via) if str(via).isdigit() else -1, str(via))
+        return input(f"   Instagram envió un código de seguridad por {medio}. Escríbelo: ").strip()
+
+    cl.challenge_code_handler = pedir_codigo
+    try:
+        try:
+            cl.login(usuario, clave)
+        except TwoFactorRequired:
+            codigo = input("   Código de verificación en dos pasos (app autenticadora, SMS o WhatsApp): ").strip()
+            cl.login(usuario, clave, verification_code=codigo)
+    except BadPassword:
+        print("   Instagram dice que la contraseña no es correcta (o que bloqueó el intento). Revisa y repite.")
+        return 1
+    except ChallengeError as e:
+        print("   Instagram pide una verificación que no se puede hacer desde aquí:", e)
+        print("   Abre Instagram en el teléfono, toca «Fui yo» si aparece el aviso de inicio de sesión, y repite.")
+        return 1
+    finally:
+        clave = None
+    os.umask(0o077)
+    cl.dump_settings(C["sesion"])
+    os.chmod(C["sesion"], 0o600)
+    print(f"\n   Vinculado: @{usuario}. Si Instagram avisa en el teléfono de un inicio de sesión, confirma «Fui yo».")
+    return 0
+
+
+def servicio():
+    from instagrapi.exceptions import (ChallengeError, ClientThrottledError, FeedbackRequired, LoginRequired,
+                                       PleaseWaitFewMinutes, RateLimitError)
+
+    def sesion_mtime():
+        try:
+            return os.stat(C["sesion"]).st_mtime
+        except OSError:
+            return 0
+
+    cl, conector, cargada = None, None, -1
+    proxima_vuelta, ultimo_latido, detenido, fallos = 0.0, 0.0, "", 0
+    texto, conectado = "Iniciando…", False
+    while True:
+        ahora = time.time()
+        m = sesion_mtime()
+        if m != cargada:  # sesión nueva (o primera vez): se carga sin pedir nada a Instagram
+            cargada, detenido, fallos = m, "", 0
+            if m:
+                cl = nuevo_cliente()
+                cl.load_settings(C["sesion"])
+                cl.set_locale("es_VE")
+                conector = Conector(cl)
+                texto, conectado = "Sesión cargada. Espera al horario del bot.", True
+                log(f"sesión cargada (cuenta {cl.user_id})")
+            else:
+                texto, conectado = "Sin vincular: en el servidor ejecuta bot-vps.sh instagram", False
+        if ahora - ultimo_latido > 60:
+            ultimo_latido = ahora
+            avisar(detenido or texto, conectado and not detenido)
+        if not cl or detenido or ahora < proxima_vuelta:
+            dormir(15)
+            continue
+        try:
+            permitido = nucleo("/permitido?canal=instagram").get("si") is True
+        except Exception as e:
+            log("núcleo:", e)
+            dormir(30)
+            continue
+        if not permitido:  # fuera de horario: Instagram ni se entera
+            proxima_vuelta = ahora + 60
+            continue
+        try:
+            conector.revisar()
+            fallos = 0
+            texto, conectado = f"Conectado. Última revisión: {time.strftime('%H:%M')}.", True
+            proxima_vuelta = time.time() + random.uniform(*C["revisar"])
+        except LoginRequired:
+            detenido = "La sesión de Instagram se cerró. Vuelve a vincular: bot-vps.sh instagram"
+        except ChallengeError:
+            detenido = ("Instagram pidió verificar la cuenta. Abre Instagram en el teléfono, confirma «Fui yo» "
+                        "y vuelve a vincular: bot-vps.sh instagram")
+        except (PleaseWaitFewMinutes, RateLimitError, FeedbackRequired, ClientThrottledError) as e:
+            minutos = random.uniform(45, 90)
+            texto = f"Instagram pidió ir más despacio: pausa de {round(minutos)} min."
+            log(texto, type(e).__name__)
+            proxima_vuelta = time.time() + minutos * 60
+        except Exception as e:
+            fallos += 1
+            minutos = min(60, 5 * fallos)
+            texto = f"Error ({type(e).__name__}): reintenta en {minutos} min."
+            log(texto, e)
+            proxima_vuelta = time.time() + minutos * 60
+        if detenido:
+            log(detenido)
+            avisar(detenido, False)
+            ultimo_latido = time.time()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["vincular"]:
+        sys.exit(vincular())
+    servicio()

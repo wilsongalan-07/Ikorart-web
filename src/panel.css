@@ -298,13 +298,18 @@
 .pn-clientes-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
 .pn-clientes-bar .pn-buscar { flex: 1 1 260px; margin-bottom: 0; }
 
-/* asistente de Instagram */
+/* asistente nocturno (WhatsApp e Instagram) */
 .pn-bot { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
 .pn-bot__aj { padding: 22px 24px; }
 .pn-bot__estado { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin: 0; font-size: 14.5px; }
 .pn-bot__estado b { width: 10px; height: 10px; border-radius: 50%; background: #c9826e; }
 .pn-bot__estado.is-ok b { background: #8fc59a; box-shadow: 0 0 0 4px rgba(143, 197, 154, 0.18); }
 .pn-bot__estado span { grid-column: 2; color: var(--rs-cream-soft); font-size: 12.5px; overflow-wrap: anywhere; }
+.pn-bot__red { font-size: 13.5px; }
+.pn-bot__redes { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-left: 26px; }
+.pn-bot__canal { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ik-line); font: 500 10.5px/1.5 var(--rs-sans); font-style: normal; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rs-cream-soft); vertical-align: 1px; }
+.pn-bot__canal.is-whatsapp { border-color: rgba(143, 197, 154, 0.55); color: #a9d6b1; }
+.pn-bot__canal.is-instagram { border-color: rgba(214, 160, 190, 0.55); color: #e2b6cc; }
 .pn-bot__conv h2 { margin: 4px 0 12px; font: 400 32px/1 var(--rs-serif); }
 .pn-bot__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .pn-bot__c { overflow: hidden; }

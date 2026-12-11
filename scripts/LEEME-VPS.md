@@ -143,30 +143,63 @@ Para activarlo:
    `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
    El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
 
-## Asistente nocturno de Instagram (IA local)
+## Asistente nocturno de WhatsApp e Instagram (IA local)
 
-`bot-vps.sh` instala un bot que responde los mensajes directos de Instagram **solo en su horario**
-(por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con una IA que corre en el propio VPS
+`bot-vps.sh` instala un bot que responde los mensajes de **WhatsApp** y de **Instagram** **solo en su
+horario** (por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con una IA que corre en el propio VPS
 (**Ollama** con **qwen3:4b**). Sabe lo mismo que la web: catálogo con los cambios del panel, precios,
 zonas de delivery, formas de pago y preguntas frecuentes, más el texto que se escriba en
-**Panel → Asistente**. No inventa precios ni confirma pedidos: deriva al equipo por WhatsApp.
+**Panel → Asistente**. No inventa precios ni confirma pedidos: eso lo hace el equipo en la mañana.
 
-- Solo responde a quien escribe, nunca inicia conversaciones. Usa la API oficial de Instagram (Meta).
-- Si alguien del equipo contesta desde Instagram, el bot se calla en esa conversación.
-- Máximo 8 respuestas por cliente en 12 horas.
-- Junta los mensajes seguidos del cliente (espera 8 s) y responde una vez.
-- Las conversaciones se ven en Panel → Asistente.
+**No usa la API de Meta.** Se conecta como lo haría una persona:
+
+- **WhatsApp**: como un «dispositivo vinculado» (igual que WhatsApp Web), escaneando un QR desde el teléfono
+  del negocio. El teléfono sigue funcionando normal y recibiendo notificaciones.
+- **Instagram**: entra con usuario y contraseña una sola vez; la contraseña **no se guarda**, solo la sesión.
+
+> **Aviso.** Las dos son conexiones **no oficiales**. WhatsApp e Instagram no las permiten en sus normas y
+> pueden pedir verificación, cerrar la sesión o limitar la cuenta si la detectan como robot. Por eso el bot
+> va despacio a propósito (abajo). Si te preocupa, las alternativas oficiales y sin riesgo son el **mensaje
+> de ausencia** de WhatsApp Business (con horario) y las **respuestas automáticas** de Instagram.
+
+Cómo evita parecer un robot:
+
+- Solo trabaja en el horario del panel. Fuera de él no lee, no marca como leído y (Instagram) no hace
+  ninguna petición.
+- Solo responde a quien le escribe, en chats de una persona (nunca grupos, estados ni canales). Nunca
+  inicia conversaciones ni envía nada masivo.
+- Espera a que el cliente termine de escribir (12 a 30 s en WhatsApp), junta sus mensajes y responde una
+  vez: marca como leído, espera unos segundos, aparece «escribiendo…» un rato acorde al largo y envía.
+- Deja al menos 25 s (WhatsApp) o 45 s (Instagram) entre respuestas, con un máximo de 20 y 12 por hora.
+- Instagram se revisa cada 2 a 5 minutos (al azar), solo chats sin leer y solicitudes de mensaje.
+- No contesta mensajes viejos (de antes del horario) ni más de 8 veces al mismo cliente en 12 horas.
+- Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
+- Si Instagram pide verificación o que vaya más despacio, se detiene solo y lo avisa en el panel.
 
 ```
-bash /opt/ikorart/scripts/bot-vps.sh                 # instala o actualiza (swap, Ollama, modelo, tablas, servicio)
-bash /opt/ikorart/scripts/bot-vps.sh instagram       # pegar la clave secreta de la app y el token (no se muestran)
-bash /opt/ikorart/scripts/bot-vps.sh datos           # URL del webhook y token de verificación para Meta
+bash /opt/ikorart/scripts/bot-vps.sh                   # instala o actualiza (swap, Ollama, modelo, tablas, servicios)
+bash /opt/ikorart/scripts/bot-vps.sh whatsapp          # vincular WhatsApp con un QR en la terminal
+bash /opt/ikorart/scripts/bot-vps.sh whatsapp 58412…   # …o con un código de 8 letras (si el QR no se ve bien)
+bash /opt/ikorart/scripts/bot-vps.sh instagram         # vincular Instagram (usuario, contraseña y código)
+bash /opt/ikorart/scripts/bot-vps.sh desvincular whatsapp|instagram
+bash /opt/ikorart/scripts/bot-vps.sh proxy-instagram   # opcional: proxy residencial/móvil para Instagram
 bash /opt/ikorart/scripts/bot-vps.sh probar "¿Tienen girasoles?"
 bash /opt/ikorart/scripts/bot-vps.sh estado | registro
-bash /opt/ikorart/scripts/bot-vps.sh modelo qwen3:1.7b   # cambiar de modelo
+bash /opt/ikorart/scripts/bot-vps.sh modelo qwen3:1.7b # cambiar de modelo
 ```
 
-Recursos: Ollama limitado a 4 de 6 núcleos y 7 GB; el modelo se carga al llegar un mensaje y se descarga
-a los 5 minutos sin uso. Webhook público: solo `https://ikorart.com/instagram/webhook` (firmado por Meta);
-el resto del bot escucha únicamente en 127.0.0.1. Secretos en `/etc/ikorart/bot.env` (root y el bot).
-El token de Instagram se renueva solo cada semana. Cuando GitHub trae una versión nueva del bot, se reinicia solo.
+**Vincular WhatsApp:** en el teléfono del negocio, WhatsApp → Ajustes → Dispositivos vinculados →
+Vincular un dispositivo, y escanea el QR de la terminal (en Termius, agranda la ventana o baja la letra).
+Con el código: en la misma pantalla toca «Vincular con el número de teléfono» y escribe el código.
+
+**Vincular Instagram:** la primera vez Instagram suele avisar en el teléfono de un inicio de sesión desde
+otro lugar: toca **«Fui yo»**. Si pide un código por SMS o correo, la terminal lo pregunta. Si se repite
+mucho, un proxy residencial o móvil de Venezuela (`proxy-instagram`) hace que la conexión parezca local.
+
+Partes: el **núcleo** (`bot/ikorart-bot.mjs`, servicio `ikorart-bot`) decide qué responder con la IA; los
+**conectores** (`bot/whatsapp`, servicio `ikorart-bot-whatsapp`; `bot/instagram`, servicio
+`ikorart-bot-instagram`) hablan con cada red. Todo escucha solo en 127.0.0.1; nada se publica en internet.
+Sesiones en `/var/lib/ikorart-bot`, claves en `/etc/ikorart/bot.env` (solo root y el bot); las
+dependencias en `/opt/ikorart-bot`. Recursos: Ollama limitado a 4 de 6 núcleos y 7 GB; el modelo se carga
+al llegar un mensaje y se descarga a los 5 minutos sin uso. Cuando GitHub trae una versión nueva del bot,
+se reinicia solo. En el panel se ve si cada red está vinculada, y se puede apagar cada una por separado.

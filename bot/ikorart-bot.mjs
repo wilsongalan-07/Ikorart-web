@@ -1,37 +1,32 @@
 #!/usr/bin/env node
-// Ikorart · asistente nocturno de Instagram
+// Ikorart · asistente nocturno (núcleo)
 //
-// Recibe los mensajes directos de Instagram (webhook oficial de Meta), y SOLO dentro del horario fijado
-// en el panel (por defecto de 10 p. m. a 6 a. m., hora de Venezuela) responde con un modelo de IA local
-// (Ollama), usando la información de la web: catálogo, precios, delivery, pagos y preguntas frecuentes,
-// más el texto que el equipo escriba en el panel. Solo responde a quien escribe; nunca inicia
-// conversaciones. Si una persona del equipo contesta desde Instagram, el bot se calla en esa conversación.
+// El «cerebro» del bot: decide si hay que responder y qué decir, con un modelo de IA local (Ollama) y la
+// información de la web (catálogo, precios, delivery, pagos y preguntas frecuentes) más lo que el equipo
+// escriba en el panel. No habla con Instagram ni con WhatsApp: eso lo hacen los conectores
+// (bot/whatsapp, bot/instagram), que le preguntan aquí por 127.0.0.1. Solo responde dentro del horario
+// del panel (por defecto de 10 p. m. a 6 a. m., hora de Venezuela), solo a quien escribe, y se calla en
+// la conversación en la que alguien del equipo conteste.
 //
 // Sin dependencias: Node 22. La configuración llega por variables de entorno (/etc/ikorart/bot.env).
 
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { readFileSync, statSync, writeFileSync, renameSync } from 'node:fs'
+import { timingSafeEqual } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 
 const E = process.env
 const C = {
   puerto: Number(E.PUERTO || 8787),
-  secreto: E.IG_APP_SECRET || '',
-  verificar: E.IG_VERIFY_TOKEN || '',
-  tokenInicial: E.IG_TOKEN || '',
-  graph: (E.GRAPH_URL || 'https://graph.instagram.com').replace(/\/+$/, ''),
-  version: E.GRAPH_VERSION || 'v23.0',
+  clave: E.BOT_CLAVE || '',                     // la usan los conectores para hablar con el núcleo
   ollama: (E.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
   modelo: E.MODELO || 'qwen3:4b',
   supa: (E.SUPABASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
   supaClave: E.SUPABASE_SERVICE_KEY || '',
   datos: E.DATOS || '/var/www/ikorart/actual/.bot/datos.json',
-  estado: E.ESTADO || '/var/lib/ikorart-bot/estado.json',
   zona: E.ZONA || 'America/Caracas',
-  esperaMs: Number(E.ESPERA_MS ?? 8000),        // espera a que el cliente termine de escribir
   maxPorNoche: Number(E.MAX_POR_NOCHE || 8),    // respuestas del bot por cliente en 12 horas
-  pausaHumanoH: Number(E.PAUSA_HUMANO_H || 12), // si el equipo escribe, el bot se calla tantas horas
 }
+export const CANALES = ['whatsapp', 'instagram']
 const log = (...a) => console.log(new Date().toISOString(), ...a)
 
 /* ------------------------------------------------------------------ base de datos (Supabase local) */
@@ -51,15 +46,23 @@ const guardar = (m) => db('bot_mensajes?on_conflict=mid', {
 let ajustesCache = { t: 0, v: null }
 async function ajustes() {
   if (Date.now() - ajustesCache.t < 30000 && ajustesCache.v) return ajustesCache.v
-  const f = await db('bot_ajustes?id=eq.1&select=activo,desde,hasta,conocimiento')
-  ajustesCache = { t: Date.now(), v: f?.[0] ?? { activo: false, desde: 22, hasta: 6, conocimiento: '' } }
+  const f = await db('bot_ajustes?id=eq.1&select=activo,desde,hasta,conocimiento,whatsapp,instagram')
+  ajustesCache = { t: Date.now(), v: f?.[0] ?? { activo: false, desde: 22, hasta: 6, conocimiento: '', whatsapp: false, instagram: false } }
   return ajustesCache.v
 }
-let avisoActual = 'iniciando'
+let avisoActual = 'Funcionando.'
 const avisar = (txt) => { if (txt !== avisoActual) log('estado:', txt); avisoActual = txt }
+// cada conector avisa cada minuto cómo está; el núcleo lo guarda para el panel
+const conexiones = {}
+export function anotarConexion(canal, estado, conectado) {
+  const antes = conexiones[canal]
+  conexiones[canal] = { estado: String(estado || '').slice(0, 300), conectado: Boolean(conectado), visto: new Date().toISOString() }
+  return antes?.estado !== conexiones[canal].estado || antes?.conectado !== conexiones[canal].conectado
+}
 async function latido() {
-  try { await db('bot_ajustes?id=eq.1', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ visto: new Date().toISOString(), estado: avisoActual }) }) }
-  catch (e) { log('latido:', e.message) }
+  try {
+    await db('bot_ajustes?id=eq.1', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ visto: new Date().toISOString(), estado: avisoActual, conexiones }) })
+  } catch (e) { log('latido:', e.message) }
 }
 
 /* ------------------------------------------------------------------ horario */
@@ -104,20 +107,23 @@ async function ramos(d) {
   return ramosCache.v
 }
 
-export function instrucciones(d, lista, extra, primera) {
+export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
   const sitio = d.sitio.replace(/\/+$/, '')
   const wa = d.marca.whatsappVisible
+  const red = canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'
+  const confirma = canal === 'whatsapp' ? 'por este mismo chat' : `por WhatsApp (${wa})`
   return [
     `Eres el asistente automático de ${d.marca.nombre}, estudio floral en ${d.marca.ciudad} (${d.marca.pais}). ` +
-    `Contestas mensajes directos de Instagram por la noche, cuando el equipo no está.`,
+    `Contestas mensajes de ${red} por la noche, cuando el equipo no está.`,
     '',
     'REGLAS',
     '- Responde siempre en español, con calidez y en pocas palabras: de 1 a 4 frases. Como mucho un emoji.',
     `- Usa SOLO la información de abajo. Si algo no está ahí, no lo inventes: di que el equipo le responde a partir de las ${d.horario.abre}.`,
-    `- No confirmes pedidos, pagos, colores disponibles ni horas de entrega: eso lo confirma el equipo por WhatsApp (${wa}) en horario de atención.`,
-    `- Para pedir: puede elegir su ramo en ${sitio}/catalogo y enviar el pedido por WhatsApp, o dejar aquí el ramo, la fecha, la zona de entrega y la dedicatoria para que el equipo lo confirme en la mañana.`,
+    `- No confirmes pedidos, pagos, colores disponibles ni horas de entrega: eso lo confirma el equipo ${confirma} en horario de atención.`,
+    `- Para pedir: puede elegir su ramo en ${sitio}/catalogo y enviar el pedido por WhatsApp (${wa}), o dejar aquí el ramo, la fecha, la zona de entrega y la dedicatoria para que el equipo lo confirme en la mañana.`,
     `- No escribas datos bancarios ni de pago: están en ${sitio}/pagos.`,
     '- Si piden hablar con una persona, di que el equipo le escribe en cuanto abra.',
+    '- Si el cliente envió una foto, audio, video o archivo (lo verás entre corchetes), no puedes verlo ni oírlo: dile que el equipo lo revisa en la mañana o pídele que lo escriba.',
     '- No hables de temas que no sean de la floristería. No uses formato markdown (ni asteriscos ni listas).',
     primera ? '- Es el primer mensaje de este cliente esta noche: preséntate en una frase como el asistente automático de Ikorart.' : '- Ya te presentaste antes en esta conversación: no lo repitas.',
     '',
@@ -142,6 +148,9 @@ export function limpiar(t) {
   if (s.length > 900) { const corte = s.slice(0, 900); s = corte.slice(0, Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('? '), 600) + 1) }
   return s
 }
+// un solo pensamiento a la vez: la IA usa varios núcleos y no debe quitarle recursos a la web
+let turno = Promise.resolve()
+function enCola(fn) { const p = turno.then(fn, fn); turno = p.catch(() => {}); return p }
 async function pensar(sistema, historial) {
   const mensajes = [{ role: 'system', content: sistema }]
   for (const m of historial) {
@@ -162,132 +171,49 @@ async function pensar(sistema, historial) {
   return limpiar(j.message?.content)
 }
 
-/* ------------------------------------------------------------------ Instagram (API oficial) */
-const leerEstado = () => { try { return JSON.parse(readFileSync(C.estado, 'utf8')) } catch { return {} } }
-const escribirEstado = (s) => { try { writeFileSync(C.estado + '.tmp', JSON.stringify(s)); renameSync(C.estado + '.tmp', C.estado) } catch (e) { log('estado:', e.message) } }
-const huella = (t) => createHmac('sha256', 'ikorart').update(t).digest('hex').slice(0, 16)
-function token() {
-  const s = leerEstado()
-  // si el token del archivo de configuración cambió (nuevo token puesto con bot-vps.sh), manda ese
-  if (C.tokenInicial && s.origen !== huella(C.tokenInicial)) {
-    escribirEstado({ token: C.tokenInicial, origen: huella(C.tokenInicial), renovado: Date.now() })
-    return C.tokenInicial
-  }
-  return s.token || C.tokenInicial
-}
-async function renovarToken() {
-  const s = leerEstado(), t = token()
-  if (!t || Date.now() - (s.renovado || 0) < 7 * 864e5) return
-  try {
-    const r = await fetch(`${C.graph}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(t)}`, { signal: AbortSignal.timeout(20000) })
-    const j = await r.json()
-    if (!r.ok || !j.access_token) throw new Error(j.error?.message || `HTTP ${r.status}`)
-    escribirEstado({ ...leerEstado(), token: j.access_token, renovado: Date.now() })
-    log('token de Instagram renovado')
-  } catch (e) { avisar(`No se pudo renovar el token de Instagram: ${e.message}`) }
-}
-async function graph(ruta, init = {}) {
-  const r = await fetch(`${C.graph}/${C.version}/${ruta}`, {
-    ...init, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', ...init.headers },
-    signal: AbortSignal.timeout(20000),
-  })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j.error?.message || `Instagram HTTP ${r.status}`)
-  return j
-}
-const enviar = (cliente, texto) => graph('me/messages', { method: 'POST', body: JSON.stringify({ recipient: { id: cliente }, message: { text: texto } }) })
-const usuarios = new Map()
-async function usuario(cliente) {
-  if (usuarios.has(cliente)) return usuarios.get(cliente)
-  let u = null
-  try { u = (await graph(`${encodeURIComponent(cliente)}?fields=username`)).username ?? null } catch { /* Instagram no siempre lo da */ }
-  usuarios.set(cliente, u)
-  return u
-}
-
 /* ------------------------------------------------------------------ conversación */
-const enviados = new Set()      // ids de mensajes que mandó el bot (sus «ecos» no son del equipo)
-const enviando = new Map()      // cliente → texto que el bot está mandando (el eco puede llegar antes que la respuesta)
-const pausas = new Map()        // cliente → hasta cuándo calla el bot (el equipo está respondiendo)
-const temporizadores = new Map()
-const cola = []
-let ocupado = false
+const texto4000 = (t) => String(t ?? '').slice(0, 4000)
+const guardarMsg = (canal, cliente, usuario, de, texto, mid) =>
+  guardar({ canal, cliente: String(cliente), usuario: usuario || null, de, texto: texto4000(texto), mid: mid ? `${canal}:${mid}` : null })
 
-function planificar(cliente) {
-  clearTimeout(temporizadores.get(cliente))
-  temporizadores.set(cliente, setTimeout(() => {
-    temporizadores.delete(cliente)
-    if (!cola.includes(cliente)) cola.push(cliente)
-    procesar()
-  }, C.esperaMs))
-}
-async function procesar() {
-  if (ocupado) return
-  ocupado = true
-  try {
-    while (cola.length) {
-      const cliente = cola.shift()
-      try { await responder(cliente) } catch (e) { avisar(`Error respondiendo: ${e.message}`) }
-    }
-  } finally { ocupado = false }
-}
-
-async function responder(cliente) {
-  const a = await ajustes()
-  if (!a.activo || !enHorario(a)) return
-  if ((pausas.get(cliente) || 0) > Date.now()) return
+async function historial(canal, cliente) {
   const desde = new Date(Date.now() - 12 * 3600e3).toISOString()
-  const hist = ((await db(`bot_mensajes?cliente=eq.${encodeURIComponent(cliente)}&creado=gte.${encodeURIComponent(desde)}&select=de,texto,creado&order=creado.desc&limit=24`)) || []).reverse()
-  if (!hist.length || hist[hist.length - 1].de !== 'cliente') return   // nada nuevo que contestar
-  if (hist.some((m) => m.de === 'humano')) return                       // el equipo ya está en esta conversación
+  const q = `bot_mensajes?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}&creado=gte.${encodeURIComponent(desde)}&select=de,texto,creado&order=creado.desc&limit=24`
+  return ((await db(q)) || []).reverse()
+}
+
+// ¿responde ahora el bot en este canal? (los conectores lo preguntan antes de mirar mensajes)
+export async function permitido(canal) {
+  if (!CANALES.includes(canal)) return { si: false, motivo: 'canal desconocido' }
+  const a = await ajustes()
+  if (!a.activo) return { si: false, motivo: 'apagado' }
+  if (a[canal] === false) return { si: false, motivo: 'canal apagado' }
+  if (!enHorario(a)) return { si: false, motivo: 'fuera de horario' }
+  return { si: true }
+}
+
+// Guarda lo que escribió el cliente y, si toca, prepara la respuesta. No la envía: eso lo hace el conector,
+// con sus pausas, y luego avisa con /enviado.
+export async function decidir({ canal, cliente, usuario, mensajes }) {
+  if (!CANALES.includes(canal) || !cliente) throw new Error('canal o cliente no válido')
+  for (const m of mensajes || []) if (m?.texto) await guardarMsg(canal, cliente, usuario, 'cliente', m.texto, m.mid)
+  const p = await permitido(canal)
+  if (!p.si) return { texto: null, motivo: p.motivo }
+  const hist = await historial(canal, cliente)
+  if (!hist.length || hist[hist.length - 1].de !== 'cliente') return { texto: null, motivo: 'nada nuevo' }
+  if (hist.some((m) => m.de === 'humano')) return { texto: null, motivo: 'el equipo está en esta conversación' }
   const delBot = hist.filter((m) => m.de === 'bot').length
-  if (delBot >= C.maxPorNoche) return
+  if (delBot >= C.maxPorNoche) return { texto: null, motivo: 'límite de respuestas a este cliente' }
   const d = datosWeb()
-  const sistema = instrucciones(d, await ramos(d), a.conocimiento, delBot === 0)
+  const sistema = instrucciones(d, await ramos(d), (await ajustes()).conocimiento, delBot === 0, canal)
   const inicio = Date.now()
-  const texto = await pensar(sistema, hist)
+  const texto = await enCola(() => pensar(sistema, hist))
   if (!texto) throw new Error('la IA no devolvió texto')
-  if (!token()) { avisar('Falta conectar Instagram (token). La respuesta no se envió.'); return }
-  enviando.set(cliente, texto)
-  let r
-  try { r = await enviar(cliente, texto) } finally { setTimeout(() => enviando.delete(cliente), 60000) }
-  if (r.message_id) enviados.add(r.message_id)
-  await guardar({ cliente, usuario: await usuario(cliente), de: 'bot', texto, mid: r.message_id || null })
-  avisar(`Funcionando. Última respuesta en ${Math.round((Date.now() - inicio) / 1000)} s.`)
+  avisar(`Funcionando. Última respuesta pensada en ${Math.round((Date.now() - inicio) / 1000)} s.`)
+  return { texto }
 }
 
-export async function recibir(cuerpo) {
-  if (cuerpo?.object !== 'instagram') return
-  for (const entrada of cuerpo.entry || []) {
-    const propia = String(entrada.id || '')
-    for (const ev of entrada.messaging || []) {
-      const m = ev.message
-      if (!m || m.is_deleted || m.is_unsupported) continue
-      if (m.is_echo) {
-        // mensaje que salió de la cuenta: si no lo mandó el bot, es del equipo → el bot se calla
-        const cliente = String(ev.recipient?.id || '')
-        if (!cliente || enviados.has(m.mid) || (m.text && enviando.get(cliente) === m.text)) continue
-        pausas.set(cliente, Date.now() + C.pausaHumanoH * 3600e3)
-        await guardar({ cliente, de: 'humano', texto: m.text || '[adjunto]', mid: m.mid || null }).catch((e) => log(e.message))
-        continue
-      }
-      const cliente = String(ev.sender?.id || '')
-      if (!cliente || cliente === propia) continue
-      const texto = (m.text || (m.attachments?.length ? '[envió una foto o archivo]' : '')).slice(0, 2000)
-      if (!texto) continue
-      await guardar({ cliente, usuario: await usuario(cliente), de: 'cliente', texto, mid: m.mid || null })
-      planificar(cliente)
-    }
-  }
-}
-
-/* ------------------------------------------------------------------ servidor web (solo 127.0.0.1) */
-export function firmaValida(cuerpo, cabecera, secreto = C.secreto) {
-  if (!secreto || typeof cabecera !== 'string' || !cabecera.startsWith('sha256=')) return false
-  const esperada = Buffer.from('sha256=' + createHmac('sha256', secreto).update(cuerpo).digest('hex'))
-  const dada = Buffer.from(cabecera)
-  return esperada.length === dada.length && timingSafeEqual(esperada, dada)
-}
+/* ------------------------------------------------------------------ servidor (solo 127.0.0.1) */
 const igual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y) }
 function leerCuerpo(req, max = 1 << 20) {
   return new Promise((ok, mal) => {
@@ -297,40 +223,51 @@ function leerCuerpo(req, max = 1 << 20) {
     req.on('error', mal)
   })
 }
+const leerJson = async (req) => JSON.parse((await leerCuerpo(req)).toString('utf8') || '{}')
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)) }
 
 export function crearServidor() {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local')
     try {
-      if (url.pathname === '/instagram/webhook' && req.method === 'GET') {
-        const ok = url.searchParams.get('hub.mode') === 'subscribe' && C.verificar && igual(url.searchParams.get('hub.verify_token') || '', C.verificar)
-        res.writeHead(ok ? 200 : 403, { 'Content-Type': 'text/plain' })
-        return res.end(ok ? url.searchParams.get('hub.challenge') || '' : 'no')
-      }
-      if (url.pathname === '/instagram/webhook' && req.method === 'POST') {
-        const cuerpo = await leerCuerpo(req)
-        if (!firmaValida(cuerpo, req.headers['x-hub-signature-256'])) { res.writeHead(403); return res.end() }
-        res.writeHead(200); res.end('EVENT_RECEIVED')            // Meta pide respuesta rápida
-        let datos; try { datos = JSON.parse(cuerpo.toString('utf8')) } catch { return }
-        return recibir(datos).catch((e) => avisar(`Error guardando mensaje: ${e.message}`))
-      }
-      // lo siguiente solo se usa desde el propio servidor (Nginx solo publica /instagram/webhook)
-      if (req.headers['x-real-ip']) { res.writeHead(404); return res.end() }
+      // nada de esto se publica en internet; y aun dentro del servidor hace falta la clave del bot
+      if (req.headers['x-real-ip'] || (C.clave && !igual(req.headers['x-clave'] || '', C.clave))) { res.writeHead(403); return res.end() }
+      const post = req.method === 'POST'
       if (url.pathname === '/salud') {
         const a = await ajustes().catch(() => null)
-        return json(res, 200, { ok: true, modelo: C.modelo, instagram: Boolean(token()), activo: a?.activo, enHorario: a ? enHorario(a) : null, hora: horaLocal(), estado: avisoActual })
+        return json(res, 200, { ok: true, modelo: C.modelo, activo: a?.activo, enHorario: a ? enHorario(a) : null, hora: horaLocal(), estado: avisoActual, conexiones })
       }
-      if (url.pathname === '/probar' && req.method === 'POST') {
-        const { texto } = JSON.parse((await leerCuerpo(req, 1e4)).toString('utf8') || '{}')
+      if (url.pathname === '/permitido') return json(res, 200, await permitido(url.searchParams.get('canal')))
+      if (url.pathname === '/estado' && post) {
+        const b = await leerJson(req)
+        if (!CANALES.includes(b.canal)) return json(res, 400, { error: 'canal' })
+        if (anotarConexion(b.canal, b.estado, b.conectado)) latido()   // un cambio se ve en el panel enseguida
+        return json(res, 200, { ok: true })
+      }
+      if (url.pathname === '/responder' && post) return json(res, 200, await decidir(await leerJson(req)))
+      if (url.pathname === '/enviado' && post) {
+        const b = await leerJson(req)
+        await guardarMsg(b.canal, b.cliente, b.usuario, 'bot', b.texto, b.mid)
+        return json(res, 200, { ok: true })
+      }
+      if (url.pathname === '/humano' && post) {
+        // alguien del equipo escribió desde el teléfono: el bot se calla en esa conversación 12 horas
+        const b = await leerJson(req)
+        await guardarMsg(b.canal, b.cliente, b.usuario, 'humano', b.texto || '[adjunto]', b.mid)
+        return json(res, 200, { ok: true })
+      }
+      if (url.pathname === '/probar' && post) {
+        const { texto, canal } = await leerJson(req)
         const d = datosWeb(), a = await ajustes()
         const inicio = Date.now()
-        const respuesta = await pensar(instrucciones(d, await ramos(d), a.conocimiento, true), [{ de: 'cliente', texto: String(texto || 'Hola') }])
+        const sistema = instrucciones(d, await ramos(d), a.conocimiento, true, canal === 'whatsapp' ? 'whatsapp' : 'instagram')
+        const respuesta = await enCola(() => pensar(sistema, [{ de: 'cliente', texto: String(texto || 'Hola') }]))
         return json(res, 200, { respuesta, segundos: Math.round((Date.now() - inicio) / 100) / 10 })
       }
       res.writeHead(404); res.end()
     } catch (e) {
-      log('petición:', e.message)
+      log('petición:', url.pathname, e.message)
+      if (url.pathname === '/responder') avisar(`Error preparando una respuesta: ${e.message}`)
       if (!res.headersSent) json(res, 500, { error: e.message })
     }
   })
@@ -338,10 +275,6 @@ export function crearServidor() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!C.supaClave) { console.error('Falta SUPABASE_SERVICE_KEY'); process.exit(1) }
-  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`asistente escuchando en 127.0.0.1:${C.puerto} (modelo ${C.modelo})`))
-  avisar(token() && C.secreto ? 'Funcionando.' : 'Esperando conexión con Instagram (falta token o clave secreta de la app).')
+  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (modelo ${C.modelo})`))
   latido(); setInterval(latido, 60000)
-  renovarToken(); setInterval(renovarToken, 6 * 3600e3)
-  // si Meta configuró la suscripción, asegura que la cuenta reciba los mensajes en el webhook
-  if (token()) graph('me/subscribed_apps?subscribed_fields=messages', { method: 'POST' }).then(() => log('suscrito a mensajes de Instagram')).catch((e) => log('suscripción:', e.message))
 }
