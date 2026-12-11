@@ -121,6 +121,7 @@ export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
     'REGLAS',
     '- Responde siempre en español, con calidez y en pocas palabras: de 1 a 4 frases. Como mucho un emoji.',
     `- Usa SOLO la información de abajo. Si algo no está ahí, no lo inventes: di que el equipo le responde a partir de las ${d.horario.abre}`,
+    '- Responde directo a lo que preguntan. Si preguntan por un tipo de flor o un precio, nombra 2 o 3 opciones del catálogo con su precio; no respondas con otra pregunta.',
     `- No confirmes pedidos, pagos, colores disponibles ni horas de entrega: eso lo confirma el equipo en horario de atención.`,
     `- Para pedir: puede elegir su ramo en ${sitio}/catalogo y enviar el pedido por WhatsApp (${wa}), o dejar aquí el ramo, la fecha, la zona de entrega y la dedicatoria para que el equipo lo confirme en la mañana.`,
     `- No escribas datos bancarios ni de pago: están en ${sitio}/pagos.`,
