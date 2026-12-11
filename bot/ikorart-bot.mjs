@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Ikorart · asistente nocturno (núcleo)
 //
-// El «cerebro» del bot: decide si hay que responder y qué decir, con un modelo de IA local (Ollama) y la
-// información de la web (catálogo, precios, delivery, pagos y preguntas frecuentes) más lo que el equipo
-// escriba en el panel. No habla con Instagram ni con WhatsApp: eso lo hacen los conectores
+// El «cerebro» del bot: decide si hay que responder y qué decir, con respuestas automáticas (sin IA) hechas
+// con la información de la web (catálogo, precios, delivery, pagos y preguntas frecuentes), la tasa euro
+// del BCV del día y lo que el equipo escriba en el panel (bot/respuestas.mjs). No habla con Instagram ni con WhatsApp: eso lo hacen los conectores
 // (bot/whatsapp, bot/instagram), que le preguntan aquí por 127.0.0.1. Solo responde dentro del horario
 // del panel (por defecto de 10 p. m. a 6 a. m., hora de Venezuela), solo a quien escribe, y se calla en
 // la conversación en la que alguien del equipo conteste.
@@ -11,22 +11,20 @@
 // Sin dependencias: Node 22. La configuración llega por variables de entorno (/etc/ikorart/bot.env).
 
 import { timingSafeEqual } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { consultarTasa, responder } from './respuestas.mjs'
 
 const E = process.env
 const C = {
   puerto: Number(E.PUERTO || 8787),
   clave: E.BOT_CLAVE || '',                     // la usan los conectores para hablar con el núcleo
-  ollama: (E.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
-  modelo: E.MODELO || 'qwen3:4b-instruct-2507-q4_K_M',
   supa: (E.SUPABASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
   supaClave: E.SUPABASE_SERVICE_KEY || '',
   datos: E.DATOS || '/var/www/ikorart/actual/.bot/datos.json',
   zona: E.ZONA || 'America/Caracas',
   maxPorNoche: Number(E.MAX_POR_NOCHE || 8),    // respuestas del bot por cliente en 12 horas
-  hilos: Number(E.HILOS || 4),                  // núcleos para la IA: igual al límite de CPU de Ollama (400 %)
-  esperaIA: Number(E.ESPERA_IA_S || 600) * 1000, // tiempo máximo de una respuesta de la IA
+  tasaArchivo: E.TASA || '/var/lib/ikorart-bot/tasa.json',   // última tasa del BCV que funcionó
 }
 export const CANALES = ['whatsapp', 'instagram']
 const log = (...a) => console.log(new Date().toISOString(), ...a)
@@ -109,74 +107,23 @@ async function ramos(d) {
   return ramosCache.v
 }
 
-export function instrucciones(d, lista, extra, primera, canal = 'instagram') {
-  const sitio = d.sitio.replace(/\/+$/, '')
-  const wa = d.marca.whatsappVisible
-  const red = canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'
-  const confirma = canal === 'whatsapp' ? 'el equipo lo confirma por este mismo chat' : `el equipo lo confirma por WhatsApp (${wa})`
-  return [
-    `Eres el asistente automático de ${d.marca.nombre}, estudio floral en ${d.marca.ciudad} (${d.marca.pais}). ` +
-    `Contestas los mensajes de los clientes por la noche, cuando el equipo no está.`,
-    '',
-    'REGLAS',
-    '- Responde siempre en español, con calidez y en pocas palabras: de 1 a 4 frases. Como mucho un emoji.',
-    `- Usa SOLO la información de abajo. Si algo no está ahí, no lo inventes: di que el equipo le responde a partir de las ${d.horario.abre}`,
-    '- Responde directo a lo que preguntan. Si preguntan por un tipo de flor o un precio, nombra 2 o 3 opciones del catálogo con su precio; no respondas con otra pregunta.',
-    `- No confirmes pedidos, pagos, colores disponibles ni horas de entrega: eso lo confirma el equipo en horario de atención.`,
-    `- Para pedir: puede elegir su ramo en ${sitio}/catalogo y enviar el pedido por WhatsApp (${wa}), o dejar aquí el ramo, la fecha, la zona de entrega y la dedicatoria para que el equipo lo confirme en la mañana.`,
-    `- No escribas datos bancarios ni de pago: están en ${sitio}/pagos.`,
-    '- Si piden hablar con una persona, di que el equipo le escribe en cuanto abra.',
-    '- Si el cliente envió una foto, audio, video o archivo (lo verás entre corchetes), no puedes verlo ni oírlo: dile que el equipo lo revisa en la mañana o pídele que lo escriba.',
-    '- No hables de temas que no sean de la floristería. No uses formato markdown (ni asteriscos ni listas).',
-    '',
-    'INFORMACIÓN DE IKORART',
-    `Horario de atención: de ${d.horario.abre} a ${d.horario.cierra}; pedidos con mínimo ${d.anticipacionDias} día(s) de anticipación.`,
-    `Servicios: ${d.servicios.join(', ')}.`,
-    'Catálogo (precios en dólares; en bolívares se calcula a la tasa euro del BCV del día y se confirma antes de pagar):',
-    ...lista.map((r) => `- ${r.nombre} (${r.categoria}): ${r.flores}, $${r.precio}. ${r.descripcion}${r.disponible ? '' : ' AGOTADO por ahora.'}`),
-    'Delivery en Valencia por zonas (se suma al total):',
-    ...d.zonas.map((z) => `- $${z.precio}: ${z.lugares.join(', ')}.`),
-    'Si la zona no aparece, se pide una cotización especial con costo adicional. Pick-up (retiro) gratis.',
-    `Formas de pago: ${d.pagos.map((p) => `${p.nombre} (${p.resumen})`).join(' ')}`,
-    'Preguntas frecuentes:',
-    ...d.preguntas.map((q) => `- ${q.p} ${q.r}`),
-    ...(extra?.trim() ? ['', 'INFORMACIÓN ADICIONAL DEL EQUIPO (tiene prioridad):', extra.trim()] : []),
-    // lo que cambia en cada conversación va al final: así la IA reutiliza lo ya leído y responde más rápido
-    '',
-    `NOTA: esta conversación es por ${red}; si hay que confirmar algo, ${confirma}.`,
-    primera ? 'NOTA: es el primer mensaje de este cliente esta noche: preséntate en una frase como el asistente automático de Ikorart.' : 'NOTA: ya te presentaste antes en esta conversación: no lo repitas.',
-  ].join('\n')
-}
-
-/* ------------------------------------------------------------------ IA local */
-export function limpiar(t) {
-  let s = String(t || '')
-  if (s.includes('</think>')) s = s.slice(s.lastIndexOf('</think>') + 8)   // modelos que «piensan» antes de responder
-  s = s.replace(/<think>[\s\S]*/gi, '').replace(/[*_#`]+/g, '').trim()
-  if (s.length > 900) { const corte = s.slice(0, 900); s = corte.slice(0, Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('? '), 600) + 1) }
-  return s
-}
-// un solo pensamiento a la vez: la IA usa varios núcleos y no debe quitarle recursos a la web
-let turno = Promise.resolve()
-function enCola(fn) { const p = turno.then(fn, fn); turno = p.catch(() => {}); return p }
-async function pensar(sistema, historial, maxTokens = 320) {
-  const mensajes = [{ role: 'system', content: sistema }]
-  for (const m of historial) {
-    const role = m.de === 'cliente' ? 'user' : 'assistant'
-    const ult = mensajes[mensajes.length - 1]
-    if (ult.role === role) ult.content += '\n' + m.texto
-    else mensajes.push({ role, content: m.texto })
+/* ------------------------------------------------------------------ tasa euro del BCV */
+let tasaCache = { t: 0, v: null }
+export async function tasaBCV() {
+  if (tasaCache.v && Date.now() - tasaCache.t < 30 * 60000) return tasaCache.v
+  const nueva = await consultarTasa()
+  if (nueva) {
+    tasaCache = { t: Date.now(), v: nueva }
+    try { writeFileSync(C.tasaArchivo + '.tmp', JSON.stringify(nueva)); renameSync(C.tasaArchivo + '.tmp', C.tasaArchivo) } catch { /* sin disco: solo en memoria */ }
+    return nueva
   }
-  const r = await fetch(`${C.ollama}/api/chat`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(C.esperaIA),
-    body: JSON.stringify({
-      model: C.modelo, messages: mensajes, stream: false, think: false, keep_alive: '30m',
-      options: { temperature: 0.3, num_ctx: 8192, num_predict: maxTokens, num_thread: C.hilos },
-    }),
-  })
-  if (!r.ok) throw new Error(`Ollama ${r.status}: ${(await r.text()).slice(0, 200)}`)
-  const j = await r.json()
-  return limpiar(j.message?.content)
+  // sin internet o fuentes caídas: la última buena, si no tiene más de 3 días
+  try {
+    const g = JSON.parse(readFileSync(C.tasaArchivo, 'utf8'))
+    if (g?.valor && Date.now() - new Date(g.fecha).getTime() < 3 * 864e5) { tasaCache = { t: Date.now() - 25 * 60000, v: g }; return g }
+  } catch { /* nunca hubo */ }
+  tasaCache = { t: Date.now() - 25 * 60000, v: null }   // reintenta en 5 min
+  return null
 }
 
 /* ------------------------------------------------------------------ conversación */
@@ -212,27 +159,18 @@ export async function decidir({ canal, cliente, usuario, mensajes }) {
   if (hist.some((m) => m.de === 'humano')) return { texto: null, motivo: 'el equipo está en esta conversación' }
   const delBot = hist.filter((m) => m.de === 'bot').length
   if (delBot >= C.maxPorNoche) return { texto: null, motivo: 'límite de respuestas a este cliente' }
+  // lo nuevo del cliente: lo que escribió después de la última respuesta
+  let i = hist.length
+  while (i > 0 && hist[i - 1].de === 'cliente') i--
+  const nuevo = hist.slice(i).map((m) => m.texto).join('\n')
   const d = datosWeb()
-  const sistema = instrucciones(d, await ramos(d), (await ajustes()).conocimiento, delBot === 0, canal)
-  const inicio = Date.now()
-  const texto = await enCola(() => pensar(sistema, hist))
-  if (!texto) throw new Error('la IA no devolvió texto')
-  avisar(`Funcionando. Última respuesta pensada en ${Math.round((Date.now() - inicio) / 1000)} s.`)
+  const texto = responder({
+    texto: nuevo, d, ramos: await ramos(d), conocimiento: (await ajustes()).conocimiento, primera: delBot === 0, canal,
+    tasa: await tasaBCV(), anteriores: hist.filter((m) => m.de === 'bot').map((m) => m.texto),
+  })
+  if (!texto) return { texto: null, motivo: 'no hay nada nuevo que decir (responde el equipo)' }
+  avisar('Funcionando.')
   return { texto }
-}
-
-// En el horario del bot, mantiene la IA cargada y con las instrucciones ya leídas (la primera lectura
-// es lo más lento en un servidor sin tarjeta gráfica). Fuera del horario no hace nada y la IA se descarga sola.
-let calentado = 0
-async function calentar() {
-  try {
-    const a = await ajustes()
-    if (!a.activo || !enHorario(a) || Date.now() - calentado < 20 * 60000) return
-    calentado = Date.now()
-    const d = datosWeb(), inicio = Date.now()
-    await enCola(async () => pensar(instrucciones(d, await ramos(d), a.conocimiento, true), [{ de: 'cliente', texto: 'Hola' }], 1))
-    log(`IA lista en ${Math.round((Date.now() - inicio) / 1000)} s`)
-  } catch (e) { calentado = 0; log('calentar:', e.message) }
 }
 
 /* ------------------------------------------------------------------ servidor (solo 127.0.0.1) */
@@ -257,7 +195,7 @@ export function crearServidor() {
       const post = req.method === 'POST'
       if (url.pathname === '/salud') {
         const a = await ajustes().catch(() => null)
-        return json(res, 200, { ok: true, modelo: C.modelo, activo: a?.activo, enHorario: a ? enHorario(a) : null, hora: horaLocal(), estado: avisoActual, conexiones })
+        return json(res, 200, { ok: true, tasa: tasaCache.v, activo: a?.activo, enHorario: a ? enHorario(a) : null, hora: horaLocal(), estado: avisoActual, conexiones })
       }
       if (url.pathname === '/permitido') return json(res, 200, await permitido(url.searchParams.get('canal')))
       if (url.pathname === '/estado' && post) {
@@ -282,8 +220,8 @@ export function crearServidor() {
         const { texto, canal } = await leerJson(req)
         const d = datosWeb(), a = await ajustes()
         const inicio = Date.now()
-        const sistema = instrucciones(d, await ramos(d), a.conocimiento, true, canal === 'whatsapp' ? 'whatsapp' : 'instagram')
-        const respuesta = await enCola(() => pensar(sistema, [{ de: 'cliente', texto: String(texto || 'Hola') }]))
+        const respuesta = responder({ texto: String(texto || 'Hola'), d, ramos: await ramos(d), conocimiento: a.conocimiento, primera: true,
+          canal: canal === 'instagram' ? 'instagram' : 'whatsapp', tasa: await tasaBCV() })
         return json(res, 200, { respuesta, segundos: Math.round((Date.now() - inicio) / 100) / 10 })
       }
       res.writeHead(404); res.end()
@@ -297,7 +235,7 @@ export function crearServidor() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!C.supaClave) { console.error('Falta SUPABASE_SERVICE_KEY'); process.exit(1) }
-  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (modelo ${C.modelo})`))
+  crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (respuestas automáticas, sin IA)`))
   latido(); setInterval(latido, 60000)
-  calentar(); setInterval(calentar, 60000)
+  tasaBCV().then((t) => log(t ? `tasa euro BCV: ${t.valor} (${t.fuente})` : 'tasa euro BCV: sin respuesta de las fuentes'))
 }

@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# Ikorart · asistente nocturno de WhatsApp e Instagram con IA local (Ollama)
+# Ikorart · asistente nocturno de WhatsApp e Instagram (respuestas automáticas, sin IA)
 #
 # Instala en el VPS:
-#   · 4 GB de swap (memoria de reserva en disco), si no hay.
-#   · Ollama + el modelo (por defecto qwen3:4b-instruct-2507), solo en 127.0.0.1, con límite de CPU y memoria.
 #   · Las tablas del bot en la base de datos (supabase/bot.sql).
-#   · El núcleo del bot (bot/ikorart-bot.mjs) y dos conectores, cada uno como servicio:
+#   · El núcleo del bot (bot/ikorart-bot.mjs + bot/respuestas.mjs): responde con los datos exactos de la
+#     web (catálogo, precios, delivery, pagos, preguntas frecuentes) y la tasa euro del BCV del día.
+#   · Dos conectores, cada uno como servicio:
 #       WhatsApp  (bot/whatsapp)  se vincula escaneando un QR, como WhatsApp Web.
 #       Instagram (bot/instagram) se vincula con usuario y contraseña (la contraseña no se guarda).
 #     Ninguno usa la API de Meta. Son conexiones NO oficiales: van despacio a propósito para parecer una
 #     persona, pero WhatsApp o Instagram podrían pedir verificación o limitar la cuenta.
 #
 # Uso (como root):
-#   bash bot-vps.sh                    instala o actualiza todo
+#   bash bot-vps.sh                    instala o actualiza todo (y quita la IA de versiones anteriores)
 #   bash bot-vps.sh whatsapp           vincula WhatsApp con un QR (en esta terminal)
 #   bash bot-vps.sh whatsapp 58412…    vincula WhatsApp con un código de 8 letras en vez de QR
 #   bash bot-vps.sh instagram          vincula Instagram (usuario, contraseña y código si lo pide)
 #   bash bot-vps.sh desvincular RED    cierra la sesión de whatsapp o instagram en este servidor
 #   bash bot-vps.sh proxy-instagram    pone (o quita) un proxy para Instagram
 #   bash bot-vps.sh probar "texto"     pregunta algo al bot sin pasar por las redes
-#   bash bot-vps.sh estado             cómo está el bot, los conectores, la IA y la memoria
+#   bash bot-vps.sh estado             cómo está el bot, los conectores, la tasa y la memoria
 #   bash bot-vps.sh registro           últimas líneas del registro
-#   bash bot-vps.sh modelo NOMBRE      cambia el modelo (ej. qwen3:1.7b) y lo descarga
+#   bash bot-vps.sh quitar-swap        quita la memoria de reserva que se creó para la IA (opcional)
 #
 # Las sesiones y claves van en /var/lib/ikorart-bot y /etc/ikorart/bot.env (solo root y el bot);
 # nunca en el repo ni en el chat.
@@ -36,7 +36,6 @@ USUARIO_BOT=ikorart-bot
 ENV=/etc/ikorart/bot.env
 SUPA=/opt/supabase
 PUERTO=8787
-MODELO_DEF=qwen3:4b-instruct-2507-q4_K_M   # versión sin «pensamiento»: responde directo
 ESTADO_DIR=/var/lib/ikorart-bot
 LIBS=/opt/ikorart-bot                      # dependencias de los conectores (fuera del repo)
 
@@ -67,59 +66,30 @@ actualizar_repo() {
   dice "Web publicada con los datos para el bot."
 }
 
-swap() {
-  paso "Memoria de reserva (swap)"
-  if swapon --show=NAME --noheadings | grep -q .; then dice "Ya hay swap: $(swapon --show=SIZE --noheadings | paste -sd+ -)."; return; fi
-  fallocate -l 4G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
-  chmod 600 /swapfile
-  mkswap -q /swapfile >/dev/null
-  swapon /swapfile
-  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  printf 'vm.swappiness = 10\n' > /etc/sysctl.d/99-ikorart-swap.conf
-  sysctl -q -p /etc/sysctl.d/99-ikorart-swap.conf
-  dice "4 GB de swap activos (solo se usan si se llena la RAM)."
-}
-
-ollama_instalar() {
-  paso "Ollama (IA local)"
-  if ! command -v ollama >/dev/null; then
-    apt-get install -y -qq zstd >/dev/null 2>&1 || true
-    curl -fsSL https://ollama.com/install.sh -o /tmp/ollama-install.sh
-    sh /tmp/ollama-install.sh
-    rm -f /tmp/ollama-install.sh
+quitar_ia() {
+  paso "Quitar la IA (Ollama y sus modelos)"
+  if ! command -v ollama >/dev/null && [ ! -d /usr/share/ollama ] && [ ! -f /etc/systemd/system/ollama.service ]; then
+    dice "No hay IA instalada."; return
   fi
-  # solo para este servidor, un modelo a la vez, y que nunca deje sin recursos a la web
-  mkdir -p /etc/systemd/system/ollama.service.d
-  cat > /etc/systemd/system/ollama.service.d/ikorart.conf <<'UNIT'
-[Service]
-Environment=OLLAMA_HOST=127.0.0.1:11434
-Environment=OLLAMA_KEEP_ALIVE=30m
-Environment=OLLAMA_NUM_PARALLEL=1
-Environment=OLLAMA_MAX_LOADED_MODELS=1
-CPUQuota=400%
-MemoryMax=7G
-Nice=10
-UNIT
-  systemctl daemon-reload
-  systemctl enable ollama >/dev/null 2>&1
-  systemctl restart ollama
-  for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
-  dice "Ollama $(curl -fs http://127.0.0.1:11434/api/version | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])') en 127.0.0.1:11434 (máx. 4 de 6 núcleos y 7 GB)."
+  systemctl disable --now ollama >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/ollama.service
+  rm -rf /etc/systemd/system/ollama.service.d
+  systemctl daemon-reload || true
+  rm -f /usr/local/bin/ollama /usr/bin/ollama
+  rm -rf /usr/local/lib/ollama /usr/lib/ollama /usr/share/ollama /root/.ollama
+  if id ollama >/dev/null 2>&1; then userdel ollama 2>/dev/null || true; fi
+  if getent group ollama >/dev/null; then groupdel ollama 2>/dev/null || true; fi
+  if [ -f "$ENV" ]; then sed -i '/^MODELO=/d' "$ENV"; fi
+  dice "Ollama, sus modelos y su servicio quedaron borrados. Espacio libre en disco: $(df -h / | awk 'NR==2{print $4}')."
 }
 
-modelo_bajar() {
-  local m="$1"
-  paso "Modelo $m"
-  if ollama list | awk 'NR>1{print $1}' | grep -qx "$m"; then dice "Ya descargado."; else ollama pull "$m"; fi
-  dice "Probando (la primera vez tarda en cargar)…"
-  local t0; t0=$(date +%s)
-  M="$m" python3 - <<'PY'
-import json, os, urllib.request
-b = json.dumps({"model": os.environ["M"], "prompt": "Responde solo: hola", "stream": False, "think": False, "options": {"num_predict": 10}}).encode()
-r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/generate", b, {"Content-Type": "application/json"}), timeout=300)
-print("   La IA responde:", json.load(r).get("response", "").strip()[:60])
-PY
-  dice "Listo en $(( $(date +%s) - t0 )) s."
+quitar_swap() {
+  paso "Quitar la memoria de reserva (swap)"
+  if ! grep -q '^/swapfile ' /etc/fstab && [ ! -f /swapfile ]; then dice "No hay /swapfile."; return; fi
+  swapoff /swapfile 2>/dev/null || true
+  sed -i '\#^/swapfile #d' /etc/fstab
+  rm -f /swapfile /etc/sysctl.d/99-ikorart-swap.conf
+  dice "Swap quitado."
 }
 
 base_de_datos() {
@@ -139,8 +109,6 @@ configuracion() {
   # restos de la versión con la API de Meta
   sed -i -E '/^(IG_VERIFY_TOKEN|IG_APP_SECRET|IG_TOKEN|GRAPH_VERSION)=/d' "$ENV"
   [ -n "$(env_lee BOT_CLAVE "$ENV")" ] || env_pon BOT_CLAVE "$(aleatorio)" "$ENV"
-  # qwen3:4b ahora es la versión que «piensa» en inglés antes de responder: se cambia por la directa
-  case "$(env_lee MODELO "$ENV")" in ""|qwen3:4b) env_pon MODELO "$MODELO_DEF" "$ENV" ;; esac
   env_pon PUERTO "$PUERTO" "$ENV"
   env_pon SUPABASE_URL "http://127.0.0.1:8000" "$ENV"
   env_pon SUPABASE_SERVICE_KEY "$(env_lee SERVICE_ROLE_KEY "$SUPA/.env")" "$ENV"
@@ -174,7 +142,7 @@ unidad() {  # unidad NOMBRE DESCRIPCIÓN EXTRA_SERVICE  (escribe un servicio end
   cat > "/etc/systemd/system/$1.service" <<UNIT
 [Unit]
 Description=$2
-After=network-online.target docker.service ollama.service
+After=network-online.target docker.service
 Wants=network-online.target
 $( [ "$1" = ikorart-bot ] || printf 'After=ikorart-bot.service\n' )
 
@@ -199,7 +167,7 @@ servicio() {
   paso "Servicios del bot"
   chmod o+rx "$APP" "$APP/bot" "$APP/bot/whatsapp" "$APP/bot/instagram"
   sudo -u "$USUARIO_BOT" test -r /var/www/ikorart/actual/.bot/datos.json || { echo "El bot no puede leer los datos de la web." >&2; exit 1; }
-  unidad ikorart-bot "Ikorart: asistente nocturno (núcleo con IA)" "Environment=DATOS=/var/www/ikorart/actual/.bot/datos.json
+  unidad ikorart-bot "Ikorart: asistente nocturno (núcleo, respuestas automáticas)" "Environment=DATOS=/var/www/ikorart/actual/.bot/datos.json
 ExecStart=/usr/bin/node $APP/bot/ikorart-bot.mjs
 Restart=always
 RestartSec=5
@@ -226,6 +194,7 @@ Description=Ikorart: reiniciar el bot cuando cambia su código
 
 [Path]
 PathChanged=$APP/bot/ikorart-bot.mjs
+PathChanged=$APP/bot/respuestas.mjs
 PathChanged=$APP/bot/whatsapp/whatsapp.mjs
 PathChanged=$APP/bot/instagram/instagram.py
 Unit=ikorart-bot-reinicio.service
@@ -321,7 +290,6 @@ proxy_instagram() {
 probar() {
   local texto="${1:-Hola, ¿cuánto cuesta un ramo de girasoles y hacen delivery a Mañongo?}"
   echo "   Cliente: $texto"
-  echo "   (pensando… la primera vez puede tardar unos minutos: la IA lee todo el catálogo)"
   T="$texto" K="$(env_lee BOT_CLAVE "$ENV")" python3 - "$PUERTO" <<'PY'
 import json, os, sys, urllib.request, urllib.error
 b = json.dumps({"texto": os.environ["T"], "canal": "whatsapp"}).encode()
@@ -342,16 +310,14 @@ estado() {
   local u
   for u in ikorart-bot ikorart-bot-whatsapp ikorart-bot-instagram; do printf '== %-24s %s\n' "$u" "$(systemctl is-active "$u" || true)"; done
   salud | python3 -m json.tool 2>/dev/null | sed 's/^/   /' || echo "   el núcleo no responde"
-  echo "== IA";     systemctl is-active ollama || true; ollama ps 2>/dev/null | sed 's/^/   /'
   echo "== Memoria"; free -h | sed 's/^/   /'
 }
 
 orden="${1:-}"
 case "$orden" in
   "")
-    actualizar_repo; swap; ollama_instalar
-    configuracion; modelo_bajar "$(env_lee MODELO "$ENV")"
-    base_de_datos; conectores_instalar; servicio
+    actualizar_repo; quitar_ia
+    configuracion; base_de_datos; conectores_instalar; servicio
     paso "Prueba"; probar || dice "AVISO: la prueba falló (arriba el motivo); lo demás quedó instalado."
     paso "Siguiente paso"
     [ -f "$ESTADO_DIR/whatsapp/creds.json" ] || dice "Vincular WhatsApp:  bash $0 whatsapp"
@@ -364,7 +330,7 @@ case "$orden" in
   probar)          shift; probar "$*" ;;
   estado)          estado ;;
   registro)        journalctl -u ikorart-bot -u ikorart-bot-whatsapp -u ikorart-bot-instagram -n 80 --no-pager ;;
-  modelo)          [ -n "${2:-}" ] || { echo "Falta el nombre: bash $0 modelo qwen3:1.7b" >&2; exit 2; }
-                   ollama_instalar; modelo_bajar "$2"; env_pon MODELO "$2" "$ENV"; systemctl restart ikorart-bot; dice "Modelo cambiado a $2." ;;
+  quitar-ia)       quitar_ia ;;
+  quitar-swap)     quitar_swap ;;
   *) echo "Orden desconocida: $orden. Las opciones están al principio de $0" >&2; exit 2 ;;
 esac

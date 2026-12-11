@@ -143,13 +143,16 @@ Para activarlo:
    `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
    El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
 
-## Asistente nocturno de WhatsApp e Instagram (IA local)
+## Asistente nocturno de WhatsApp e Instagram (respuestas automáticas)
 
 `bot-vps.sh` instala un bot que responde los mensajes de **WhatsApp** y de **Instagram** **solo en su
-horario** (por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con una IA que corre en el propio VPS
-(**Ollama** con **qwen3:4b**). Sabe lo mismo que la web: catálogo con los cambios del panel, precios,
-zonas de delivery, formas de pago y preguntas frecuentes, más el texto que se escriba en
-**Panel → Asistente**. No inventa precios ni confirma pedidos: eso lo hace el equipo en la mañana.
+horario** (por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con **respuestas automáticas, sin IA**
+(`bot/respuestas.mjs`): reconoce lo que pregunta el cliente y contesta con los datos exactos de la web
+(catálogo con los cambios del panel, precios, costo del delivery según la urbanización, formas de pago,
+horario y preguntas frecuentes) y con la **tasa euro del BCV del día** (DolarAPI, bcv.today, AllRatesToday o
+la página del BCV, en ese orden) para los montos en bolívares. Lo que el equipo escribe en
+**Panel → Asistente** («palabras: respuesta») tiene prioridad. No inventa nada ni confirma pedidos: si no
+entiende, dice que el equipo responde al abrir, y no insiste si el cliente vuelve a escribir algo que no entiende.
 
 **No usa la API de Meta.** Se conecta como lo haría una persona:
 
@@ -177,7 +180,7 @@ Cómo evita parecer un robot:
 - Si Instagram pide verificación o que vaya más despacio, se detiene solo y lo avisa en el panel.
 
 ```
-bash /opt/ikorart/scripts/bot-vps.sh                   # instala o actualiza (swap, Ollama, modelo, tablas, servicios)
+bash /opt/ikorart/scripts/bot-vps.sh                   # instala o actualiza (tablas, conectores, servicios; quita la IA vieja)
 bash /opt/ikorart/scripts/bot-vps.sh whatsapp          # vincular WhatsApp con un QR en la terminal
 bash /opt/ikorart/scripts/bot-vps.sh whatsapp 58412…   # …o con un código de 8 letras (si el QR no se ve bien)
 bash /opt/ikorart/scripts/bot-vps.sh instagram         # vincular Instagram (usuario, contraseña y código)
@@ -185,7 +188,7 @@ bash /opt/ikorart/scripts/bot-vps.sh desvincular whatsapp|instagram
 bash /opt/ikorart/scripts/bot-vps.sh proxy-instagram   # opcional: proxy residencial/móvil para Instagram
 bash /opt/ikorart/scripts/bot-vps.sh probar "¿Tienen girasoles?"
 bash /opt/ikorart/scripts/bot-vps.sh estado | registro
-bash /opt/ikorart/scripts/bot-vps.sh modelo qwen3:1.7b # cambiar de modelo
+bash /opt/ikorart/scripts/bot-vps.sh quitar-swap       # opcional: quita el swap de 4 GB que se creó para la IA
 ```
 
 **Vincular WhatsApp:** en el teléfono del negocio, WhatsApp → Ajustes → Dispositivos vinculados →
@@ -196,10 +199,9 @@ Con el código: en la misma pantalla toca «Vincular con el número de teléfono
 otro lugar: toca **«Fui yo»**. Si pide un código por SMS o correo, la terminal lo pregunta. Si se repite
 mucho, un proxy residencial o móvil de Venezuela (`proxy-instagram`) hace que la conexión parezca local.
 
-Partes: el **núcleo** (`bot/ikorart-bot.mjs`, servicio `ikorart-bot`) decide qué responder con la IA; los
+Partes: el **núcleo** (`bot/ikorart-bot.mjs`, servicio `ikorart-bot`) decide qué responder; los
 **conectores** (`bot/whatsapp`, servicio `ikorart-bot-whatsapp`; `bot/instagram`, servicio
 `ikorart-bot-instagram`) hablan con cada red. Todo escucha solo en 127.0.0.1; nada se publica en internet.
 Sesiones en `/var/lib/ikorart-bot`, claves en `/etc/ikorart/bot.env` (solo root y el bot); las
-dependencias en `/opt/ikorart-bot`. Recursos: Ollama limitado a 4 de 6 núcleos y 7 GB; el modelo se carga
-al llegar un mensaje y se descarga a los 5 minutos sin uso. Cuando GitHub trae una versión nueva del bot,
+dependencias en `/opt/ikorart-bot`. Recursos: unos 200 MB de memoria en total y casi nada de procesador. Cuando GitHub trae una versión nueva del bot,
 se reinicia solo. En el panel se ve si cada red está vinculada, y se puede apagar cada una por separado.

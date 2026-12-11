@@ -24,10 +24,10 @@ const hace = (s: string) => {
   return min < 1 ? 'hace un momento' : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : fecha(s)
 }
 const FALTA = 'El asistente aún no está instalado (o está desactualizado): en el servidor ejecuta scripts/bot-vps.sh.'
-const AYUDA = `Ejemplos:
-- Los domingos no hacemos delivery.
-- Esta semana hay girasoles con 20% de descuento.
-- Para bodas, piden cita por WhatsApp.`
+const AYUDA = `Una línea por respuesta. Formato: palabras: respuesta
+girasoles, girasol: Esta semana los girasoles tienen 20% de descuento.
+boda, bodas: Para bodas te damos cita por WhatsApp con el equipo.
+Los domingos no hacemos delivery.`
 
 export function PanelAsistente({ pedir }: { pedir: Pedir }) {
   const [aj, setAj] = useState<Ajustes | null>(null)
@@ -99,9 +99,9 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
         <div className="pn-filtros"><button type="button" onClick={cargar}>Actualizar</button></div>
       </div>
       <p className="pn-nota pn-nota--top">
-        Responde los mensajes de WhatsApp e Instagram solo en su horario, con la información de la web (catálogo,
-        precios, delivery, pagos y preguntas) y lo que escribas abajo. Va despacio a propósito, como una persona,
-        y solo contesta a quien escribe. Si alguien del equipo contesta desde el teléfono, el bot deja de responder
+        Responde los mensajes de WhatsApp e Instagram solo en su horario, con respuestas automáticas hechas con la
+        información de la web (catálogo y precios, delivery por zona, pagos y preguntas frecuentes), la tasa euro del
+        BCV del día y lo que escribas abajo. Va despacio a propósito, como una persona, y solo contesta a quien escribe. Si alguien del equipo contesta desde el teléfono, el bot deja de responder
         en esa conversación.
       </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
@@ -146,10 +146,14 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
               </label>
             </div>
             <p className="pn-nota">Hora de Venezuela. {form.desde === form.hasta ? 'Misma hora en los dos: responde todo el día.' : `Responde de ${hora12(form.desde)} a ${hora12(form.hasta)}`}</p>
-            <label><span>Lo que el bot debe saber <i>(además de la web; tiene prioridad)</i></span>
+            <label><span>Respuestas del equipo <i>(tienen prioridad sobre las de la web)</i></span>
               <textarea rows={7} maxLength={4000} value={form.conocimiento} placeholder={AYUDA}
                 onChange={(e) => setForm({ ...form, conocimiento: e.target.value })} />
             </label>
+            <p className="pn-nota">
+              «palabras: respuesta»: si el cliente escribe alguna de esas palabras, el bot contesta eso. Una línea sin
+              «:» es un aviso que se añade cuando el cliente pregunta por ese tema (ej. «delivery»).
+            </p>
             <div className="pn-editor__acc">
               <button type="submit" className="ik-btn ik-btn--solid" disabled={guardando || !cambiado}>{guardando ? 'Guardando…' : 'Guardar'}</button>
             </div>
