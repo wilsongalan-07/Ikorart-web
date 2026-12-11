@@ -1,7 +1,7 @@
 /**
  * Últimas publicaciones de @ikorart, guardadas dentro de la página (sin servicios externos).
- * Se actualizan leyendo la cuenta con Composio: las fotos se recortan a 640x640 en webp y se
- * reemplazan aquí y en src/assets/instagram/. Última actualización: 2026-12-10.
+ * Se actualizan leyendo la cuenta con Composio y scripts/actualizar-instagram.py.
+ * Última publicación: 2026-12-10.
  */
 import ig1 from './assets/instagram/ig-1.webp'
 import ig2 from './assets/instagram/ig-2.webp'
