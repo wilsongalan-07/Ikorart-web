@@ -239,7 +239,11 @@ def vincular():
         try:
             cl.login(usuario, clave)
         except TwoFactorRequired:
-            codigo = input("   Código de verificación en dos pasos (app autenticadora, SMS o WhatsApp): ").strip()
+            print("   Instagram pide verificación en dos pasos. Si en el teléfono te pide elegir un número entre 3,")
+            print("   NO elijas ninguno (aquí no se puede ver cuál es): usa un código de respaldo de 8 cifras")
+            print("   (Centro de cuentas → Contraseña y seguridad → Autenticación en dos pasos → Códigos de respaldo)")
+            print("   o el código de la app autenticadora o del SMS.")
+            codigo = input("   Código: ").strip().replace(" ", "")
             cl.login(usuario, clave, verification_code=codigo)
     except BadPassword:
         print("   Instagram dice que la contraseña no es correcta (o que bloqueó el intento). Revisa y repite.")
