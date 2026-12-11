@@ -65,12 +65,9 @@ EOF
 paso "2/8 Firewall (22, 80, 443) y fail2ban"
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
-# con «vpn-vps.sh ssh-solo-vpn» el SSH solo se abre dentro de la VPN: aquí no se reabre
-if [ -f /etc/ikorart/ssh-solo-vpn ]; then
-  ufw allow in on wg0 to any port 22 proto tcp comment 'SSH por la VPN' >/dev/null
-else
-  ufw allow 22/tcp comment 'SSH' >/dev/null
-fi
+# el 22 queda abierto (lo usan también las cuentas de túnel de la VPN);
+# «vpn-vps.sh ssh-solo-vpn» limita a root dentro del propio SSH, no en el firewall
+ufw allow 22/tcp comment 'SSH' >/dev/null
 ufw allow 80/tcp comment 'HTTP' >/dev/null
 ufw allow 443/tcp comment 'HTTPS' >/dev/null
 ufw --force enable >/dev/null

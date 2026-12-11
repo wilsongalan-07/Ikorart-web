@@ -91,21 +91,42 @@ Cada 5 minutos el servidor revisa `main` en GitHub (`ikorart-revisar.timer`) y, 
 publica solo. No necesita los secrets de GitHub Actions. Registro: `/var/log/ikorart/deploy.log`.
 Los cambios en `scripts/setup.sh` o `deploy.sh` sí necesitan volver a ejecutar `setup.sh`.
 
-## VPN propia (WireGuard)
+## VPN propia (usuario y contraseña, HTTP Injector y WireGuard)
 
 `vpn-vps.sh` instala una VPN en el VPS. Con ella activa, todo el tráfico del dispositivo sale por el
-servidor (tu IP pasa a ser la del VPS) y entras por SSH a `10.66.66.1`. Cada dispositivo tiene su perfil
-(una clave, no una contraseña) que se carga escaneando un código QR con la app **WireGuard**.
+servidor (tu IP pasa a ser la del VPS). Hay tres formas de conectarse:
+
+| Dónde | Tipo | Datos |
+|---|---|---|
+| iPhone / iPad (Ajustes → General → VPN y gestión de dispositivos → VPN) | IKEv2 | Servidor `ikorart.com`, ID remoto `ikorart.com`, ID local vacío, autenticación «Nombre de usuario» |
+| Android (Ajustes → Conexiones → Más ajustes → VPN) | IKEv2/IPSec MSCHAPv2 | Servidor `ikorart.com`, identificador IPSec `ikorart.com`, certificados del sistema |
+| HTTP Injector / apps de túnel SSH | SSH | Host `85.208.159.174`, puerto `22` |
+| App WireGuard | WireGuard | Código QR |
+
+El mismo **usuario y contraseña** sirve para IKEv2 y SSH. El script crea la contraseña (16 caracteres al
+azar) y la muestra una sola vez en pantalla. En los ajustes del teléfono hay que poner el dominio, no la IP,
+porque la VPN usa el mismo certificado de la web.
 
 ```
-bash /opt/ikorart/scripts/vpn-vps.sh                 # instala y crea el perfil «ipad»
-bash /opt/ikorart/scripts/vpn-vps.sh agregar iphone  # otro dispositivo
-bash /opt/ikorart/scripts/vpn-vps.sh qr ipad         # volver a ver un QR
-bash /opt/ikorart/scripts/vpn-vps.sh lista           # perfiles y última conexión
-bash /opt/ikorart/scripts/vpn-vps.sh quitar iphone   # dar de baja un dispositivo
-bash /opt/ikorart/scripts/vpn-vps.sh ssh-solo-vpn    # SSH solo por la VPN (hay que estar conectado por la VPN)
-bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto     # volver a abrir el SSH público
+bash /opt/ikorart/scripts/vpn-vps.sh                       # instala todo y crea tu primer usuario
+bash /opt/ikorart/scripts/vpn-vps.sh usuario NOMBRE        # otro usuario, o contraseña nueva para uno existente
+bash /opt/ikorart/scripts/vpn-vps.sh quitar-usuario NOMBRE
+bash /opt/ikorart/scripts/vpn-vps.sh usuarios              # lista y quién está conectado
+bash /opt/ikorart/scripts/vpn-vps.sh datos                 # cómo se configura cada app
+bash /opt/ikorart/scripts/vpn-vps.sh agregar iphone        # perfil WireGuard (QR)
+bash /opt/ikorart/scripts/vpn-vps.sh qr ipad | lista | quitar iphone
+bash /opt/ikorart/scripts/vpn-vps.sh ssh-solo-vpn          # root (tu clave) solo entra con la VPN activa
+bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto           # deshace lo anterior
 ```
 
-Puerto: 51820/udp. Claves en `/etc/wireguard` (solo root). Si pierdes la VPN con el SSH cerrado:
-consola VNC del panel de Contabo → `bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto`.
+Seguridad:
+- Las cuentas de túnel SSH no tienen terminal ni carpeta. El firewall no las deja llegar a servicios
+  internos (base de datos, Studio, Docker); solo salen a internet. fail2ban bloquea a quien prueba
+  contraseñas.
+- Root sigue entrando solo con tu clave de Termius. El puerto 22 queda abierto porque lo usa HTTP Injector.
+- Puertos: 22/tcp, 500 y 4500/udp (IKEv2), 51820/udp (WireGuard). Las reglas de salida a internet las
+  pone el servicio `ikorart-vpn-red`.
+- Contraseñas en `/etc/ikorart/vpn-usuarios` y `/etc/swanctl/conf.d/ikorart-usuarios.conf`; claves
+  WireGuard en `/etc/wireguard`. Todo es solo de root; no se copia en el chat ni en el repo.
+- El certificado se renueva solo: certbot lo copia a la VPN con un gancho.
+- Si `ssh-solo-vpn` te deja fuera: consola VNC del panel de Contabo → `bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto`.
