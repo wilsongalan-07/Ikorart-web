@@ -90,3 +90,22 @@ cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart g
 Cada 5 minutos el servidor revisa `main` en GitHub (`ikorart-revisar.timer`) y, si cambió, construye y
 publica solo. No necesita los secrets de GitHub Actions. Registro: `/var/log/ikorart/deploy.log`.
 Los cambios en `scripts/setup.sh` o `deploy.sh` sí necesitan volver a ejecutar `setup.sh`.
+
+## VPN propia (WireGuard)
+
+`vpn-vps.sh` instala una VPN en el VPS. Con ella activa, todo el tráfico del dispositivo sale por el
+servidor (tu IP pasa a ser la del VPS) y entras por SSH a `10.66.66.1`. Cada dispositivo tiene su perfil
+(una clave, no una contraseña) que se carga escaneando un código QR con la app **WireGuard**.
+
+```
+bash /opt/ikorart/scripts/vpn-vps.sh                 # instala y crea el perfil «ipad»
+bash /opt/ikorart/scripts/vpn-vps.sh agregar iphone  # otro dispositivo
+bash /opt/ikorart/scripts/vpn-vps.sh qr ipad         # volver a ver un QR
+bash /opt/ikorart/scripts/vpn-vps.sh lista           # perfiles y última conexión
+bash /opt/ikorart/scripts/vpn-vps.sh quitar iphone   # dar de baja un dispositivo
+bash /opt/ikorart/scripts/vpn-vps.sh ssh-solo-vpn    # SSH solo por la VPN (hay que estar conectado por la VPN)
+bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto     # volver a abrir el SSH público
+```
+
+Puerto: 51820/udp. Claves en `/etc/wireguard` (solo root). Si pierdes la VPN con el SSH cerrado:
+consola VNC del panel de Contabo → `bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto`.
