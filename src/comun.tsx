@@ -11,7 +11,7 @@ import logoCrema from './assets/logo-crema.png'
 
 gsap.registerPlugin(ScrollTrigger)
 
-export const CATALOGO_URL = './catalogo.html'
+export const CATALOGO_URL = './catalogo'
 export const INICIO_URL = './'
 
 export type PaginaId = 'inicio' | 'catalogo' | 'pagos' | 'cuidados' | 'resenas' | 'preguntas' | 'cuenta'
@@ -19,10 +19,10 @@ export type PaginaId = 'inicio' | 'catalogo' | 'pagos' | 'cuidados' | 'resenas' 
 export const PAGINAS: { id: PaginaId; nombre: string; href: string; nota: string }[] = [
   { id: 'inicio', nombre: 'Inicio', href: INICIO_URL, nota: 'La flor de palabras' },
   { id: 'catalogo', nombre: 'Catálogo', href: CATALOGO_URL, nota: 'Ramos desde $5' },
-  { id: 'pagos', nombre: 'Pagos y entrega', href: './pagos.html', nota: 'Binance, bolívares o Zelle' },
-  { id: 'cuidados', nombre: 'Cuidados', href: './cuidados.html', nota: 'Cómo hacer durar tu ramo' },
-  { id: 'resenas', nombre: 'Reseñas', href: './resenas.html', nota: 'Lo que cuentan de nosotros' },
-  { id: 'preguntas', nombre: 'Preguntas', href: './preguntas.html', nota: 'Horario, delivery y más' },
+  { id: 'pagos', nombre: 'Pagos y entrega', href: './pagos', nota: 'Binance, bolívares o Zelle' },
+  { id: 'cuidados', nombre: 'Cuidados', href: './cuidados', nota: 'Cómo hacer durar tu ramo' },
+  { id: 'resenas', nombre: 'Reseñas', href: './resenas', nota: 'Lo que cuentan de nosotros' },
+  { id: 'preguntas', nombre: 'Preguntas', href: './preguntas', nota: 'Horario, delivery y más' },
 ]
 
 export function usePrefersReducedMotion() {

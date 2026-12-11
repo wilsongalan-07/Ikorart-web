@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 // https://vite.dev/config/
-// base './' para que la página funcione en cualquier carpeta (GitHub Pages, Netlify o un hosting).
+// base './': los enlaces son relativos a la raíz del sitio.
 // Páginas públicas: inicio, catálogo, pagos, cuidados, reseñas y preguntas.
 // panel.html es privado (métricas, catálogo y reseñas), sin enlaces ni indexación.
 const PUBLICAS = ['index', 'catalogo', 'pagos', 'cuidados', 'resenas', 'preguntas']
@@ -151,9 +151,23 @@ function cabeza(): Plugin {
   }
 }
 
+/** Direcciones limpias también en local (npm run dev / preview): /catalogo sirve catalogo.html, como Nginx. */
+function limpias(): Plugin {
+  const reescribir = (raiz: string) => (req: { url?: string }, _res: unknown, next: () => void) => {
+    const m = req.url?.match(/^\/([a-z0-9-]+)(\?.*)?$/)
+    if (m && existsSync(resolve(raiz, `${m[1]}.html`))) req.url = `/${m[1]}.html${m[2] ?? ''}`
+    next()
+  }
+  return {
+    name: 'ikorart-limpias',
+    configureServer: (s) => { s.middlewares.use(reescribir(s.config.root)) },
+    configurePreviewServer: (s) => { s.middlewares.use(reescribir(resolve(s.config.root, s.config.build.outDir))) },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), cabeza()],
+  plugins: [react(), cabeza(), limpias()],
   build: {
     rollupOptions: {
       input: Object.fromEntries(

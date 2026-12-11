@@ -250,7 +250,7 @@ function Contenido() {
     if (location.hash.startsWith(HASH)) history.replaceState(null, '', location.pathname + location.search)
   }
 
-  // enlace directo: catalogo.html#ramo-terciopelo abre ese ramo
+  // enlace directo: /catalogo#ramo-terciopelo abre ese ramo
   const abierto = useRef(false)
   useEffect(() => {
     const abrirDesdeHash = () => {

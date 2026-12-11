@@ -80,7 +80,7 @@ function origen() {
   }
 }
 
-/** Nombre de la página según el archivo: catalogo.html → catalogo; la raíz → inicio. */
+/** Nombre de la página según el archivo: /catalogo o catalogo.html → catalogo; la raíz → inicio. */
 const pagina = () => location.pathname.split('/').pop()?.replace(/\.html$/, '').replace(/^index$/, '') || 'inicio'
 
 const enIdle = (fn: () => void) => {

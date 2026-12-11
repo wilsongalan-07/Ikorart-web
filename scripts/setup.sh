@@ -206,7 +206,16 @@ location / {
   add_header Cache-Control "no-cache" always;
   try_files \$uri \$uri.html \$uri/ =404;
 }
-# el panel no se indexa en buscadores (con o sin .html)
+# direcciones limpias: /catalogo.html → /catalogo (y /index.html → /). Se mira la dirección que pidió
+# el visitante (\$request_uri), así la página 404 interna sigue funcionando.
+location ~ \\.html\$ {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "no-cache" always;
+  if (\$request_uri ~ "^/index\\.html(\\?.*)?\$") { return 301 /\$1; }
+  if (\$request_uri ~ "^/([^?]+)\\.html(\\?.*)?\$") { return 301 /\$1\$2; }
+  try_files \$uri =404;
+}
+# el panel no se indexa en buscadores
 location ~ ^/panel(\\.html)?$ {
   include snippets/ikorart-cabeceras.conf;
   add_header Cache-Control "no-cache" always;

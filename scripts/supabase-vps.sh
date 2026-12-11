@@ -209,7 +209,7 @@ usuarios="$(sql_admin -Atc "select count(*) from auth.users" </dev/null)"
 if [ "$usuarios" != 0 ]; then
   dice "Ya existe ($usuarios usuario/s). Para cambiar la contraseña: panel de Supabase → Authentication."
 else
-  echo "   Con este correo y contraseña entrarás a $URL_WEB/panel.html. La contraseña no se muestra ni se guarda en el registro."
+  echo "   Con este correo y contraseña entrarás a $URL_WEB/panel. La contraseña no se muestra ni se guarda en el registro."
   while :; do
     read -r -p "   Correo: " CORREO </dev/tty
     [[ "$CORREO" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "   Ese correo no parece válido."; continue; }
@@ -325,7 +325,7 @@ cat <<TXT
    · Panel de Supabase (SQL Editor, tablas, usuarios): mira cómo entrar con
        cat $acceso
      (no compartas ese archivo; la contraseña es solo tuya).
-   · Tu panel de Ikorart: $URL_WEB/panel.html con el correo y la contraseña que pusiste.
+   · Tu panel de Ikorart: $URL_WEB/panel con el correo y la contraseña que pusiste.
    · Copia de seguridad diaria en /var/backups/ikorart (14 días).
    · Cada 5 minutos el servidor revisa GitHub (main) y publica los cambios solo.
    · Estado:  cd $SB && docker compose ps
