@@ -142,3 +142,31 @@ Para activarlo:
 2. Cuando se propague (`getent hosts panel.ikorart.com` muestra la IP), ejecuta en el VPS:
    `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
    El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
+
+## Asistente nocturno de Instagram (IA local)
+
+`bot-vps.sh` instala un bot que responde los mensajes directos de Instagram **solo en su horario**
+(por defecto de 10 p. m. a 6 a. m., hora de Venezuela) con una IA que corre en el propio VPS
+(**Ollama** con **qwen3:4b**). Sabe lo mismo que la web: catálogo con los cambios del panel, precios,
+zonas de delivery, formas de pago y preguntas frecuentes, más el texto que se escriba en
+**Panel → Asistente**. No inventa precios ni confirma pedidos: deriva al equipo por WhatsApp.
+
+- Solo responde a quien escribe, nunca inicia conversaciones. Usa la API oficial de Instagram (Meta).
+- Si alguien del equipo contesta desde Instagram, el bot se calla en esa conversación.
+- Máximo 8 respuestas por cliente en 12 horas.
+- Junta los mensajes seguidos del cliente (espera 8 s) y responde una vez.
+- Las conversaciones se ven en Panel → Asistente.
+
+```
+bash /opt/ikorart/scripts/bot-vps.sh                 # instala o actualiza (swap, Ollama, modelo, tablas, servicio)
+bash /opt/ikorart/scripts/bot-vps.sh instagram       # pegar la clave secreta de la app y el token (no se muestran)
+bash /opt/ikorart/scripts/bot-vps.sh datos           # URL del webhook y token de verificación para Meta
+bash /opt/ikorart/scripts/bot-vps.sh probar "¿Tienen girasoles?"
+bash /opt/ikorart/scripts/bot-vps.sh estado | registro
+bash /opt/ikorart/scripts/bot-vps.sh modelo qwen3:1.7b   # cambiar de modelo
+```
+
+Recursos: Ollama limitado a 4 de 6 núcleos y 7 GB; el modelo se carga al llegar un mensaje y se descarga
+a los 5 minutos sin uso. Webhook público: solo `https://ikorart.com/instagram/webhook` (firmado por Meta);
+el resto del bot escucha únicamente en 127.0.0.1. Secretos en `/etc/ikorart/bot.env` (root y el bot).
+El token de Instagram se renueva solo cada semana. Cuando GitHub trae una versión nueva del bot, se reinicia solo.
