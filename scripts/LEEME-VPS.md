@@ -64,3 +64,34 @@ Si cambias `deploy.sh` en el repo, vuelve a ejecutar `setup.sh` para instalar la
   - Site URL: `https://ikorart.com/cuenta.html` (la web no indica otra dirección, así que los correos de confirmación vuelven aquí)
   - Redirect URLs: `https://ikorart.com/cuenta.html`
 - Las direcciones de la web (config, sitemap, robots, canonical y og) ya usan `https://ikorart.com/`.
+
+## Supabase en el VPS (sin supabase.com)
+
+`supabase-vps.sh` instala Supabase oficial (self-hosted) en `/opt/supabase`, carga todos los SQL de
+`supabase/`, trae los datos de supabase.com (usuarios con su misma contraseña, reseñas, catálogo,
+jardín, métricas, clientes y fotos) y conecta la web. Se ejecuta así, como root:
+
+```
+cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main
+bash /opt/ikorart/scripts/supabase-vps.sh
+```
+
+Te pide la dirección **Session pooler** de supabase.com (Connect → Connection String → URI) y la
+contraseña de esa base de datos. No se guardan.
+
+- **Nada queda abierto a internet**: la base de datos y el panel de Supabase solo escuchan en 127.0.0.1.
+  La web usa `https://ikorart.com/rest/v1`, `/auth/v1` y `/storage/v1` a través de Nginx.
+- **Panel de Supabase (SQL Editor, tablas, usuarios)**: `cat /root/supabase-acceso.txt` dice el usuario,
+  la contraseña y cómo abrir el túnel en Termius (Port Forwarding → Local, 8000 → 127.0.0.1:8000;
+  luego `http://localhost:8000`).
+- **Copias**: cada día a las 3:40 en `/var/backups/ikorart` (base de datos + fotos, 14 días).
+  Para hacer una ahora: `/usr/local/sbin/ikorart-copia`.
+- **Estado**: `cd /opt/supabase && docker compose ps` · registros: `docker compose logs --tail 50`.
+- Se puede repetir el script: lo ya hecho no se rehace. `MIGRAR=forzar` vuelve a traer los datos de
+  supabase.com (borra los de aquí primero); `MIGRAR=no` no trae nada.
+
+## Publicación automática
+
+Cada 5 minutos el servidor revisa `main` en GitHub (`ikorart-revisar.timer`) y, si cambió, construye y
+publica solo. No necesita los secrets de GitHub Actions. Registro: `/var/log/ikorart/deploy.log`.
+Los cambios en `scripts/setup.sh` o `deploy.sh` sí necesitan volver a ejecutar `setup.sh`.

@@ -181,6 +181,9 @@ gzip_types text/css application/javascript application/json image/svg+xml applic
 
 error_page 404 /404.html;
 
+# API de la base de datos (Supabase en este servidor); la escribe supabase-vps.sh
+include /etc/nginx/snippets/ikorart-api*.conf;
+
 location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }
 location ~ /\\.(?!well-known) { deny all; }
 
@@ -307,6 +310,39 @@ printf 'command="/usr/local/bin/ikorart-deploy",restrict %s\n' "$(cat /etc/ikora
   > "/home/$USUARIO/.ssh/authorized_keys"
 chown "$USUARIO:$USUARIO" "/home/$USUARIO/.ssh/authorized_keys"
 chmod 600 "/home/$USUARIO/.ssh/authorized_keys"
+
+# --------------------------------------------------------------- publicación automática
+# Cada 5 minutos el servidor mira GitHub: si main cambió, construye y publica solo.
+# Funciona aunque GitHub Actions no tenga los secrets.
+cat > /etc/systemd/system/ikorart-revisar.service <<EOF
+[Unit]
+Description=Ikorart: publicar si main cambió en GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=$USUARIO
+Environment=HOME=/home/$USUARIO
+ExecStart=/usr/local/bin/ikorart-deploy revisar
+StandardOutput=append:/var/log/ikorart/deploy.log
+StandardError=append:/var/log/ikorart/deploy.log
+EOF
+cat > /etc/systemd/system/ikorart-revisar.timer <<'EOF'
+[Unit]
+Description=Ikorart: revisar GitHub cada 5 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now ikorart-revisar.timer >/dev/null
+echo "Publicación automática: cada 5 minutos se revisa la rama $RAMA en GitHub."
 
 # --------------------------------------------------------------- resumen
 paso "Listo"
