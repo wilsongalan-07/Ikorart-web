@@ -35,8 +35,9 @@ No está enlazado desde la página, Google no lo indexa y solo el administrador 
 1. Supabase → **SQL Editor → New query**, pega todo `metricas.sql` y pulsa **Run**.
 2. Supabase → **Authentication → Users → Add user → Create new user**: tu correo y una contraseña
    segura, con **Auto Confirm User** activado. El primer usuario que crees es el administrador.
-3. Supabase → **Authentication → Sign In / Providers → Email**: desactiva **Allow new users to sign up**,
-   para que nadie más pueda crearse una cuenta.
+3. Supabase → **Authentication → Sign In / Providers → Email**: si todavía no usas las cuentas de clientes,
+   desactiva **Allow new users to sign up**. Cuando las actives (sección «Cuentas de clientes» más abajo)
+   vuelve a encenderlo: los clientes que se registren nunca son administradores.
 4. Abre `panel.html` y entra con ese correo y contraseña. Desde ese navegador tus visitas ya no se cuentan.
 
 Qué se guarda por visita: página, acción (visita, abrir ramo, clic a WhatsApp, pedido enviado con ramo,
@@ -82,3 +83,49 @@ Cada ramo tiene su enlace directo: `catalogo.html#ramo-terciopelo` abre la ficha
 2. En el panel, sección **Jardín**: ves todas las palabras (las ofensivas salen marcadas en rojo), las buscas,
    borras una con la ✕ o pulsas **Reiniciar jardín** para empezar la flor desde cero.
 3. La flor de la portada muestra unas 340 palabras: las más recientes del jardín ocupan el lugar de las de base.
+
+## Cuentas de clientes: compras, cashback y chat
+
+La página `cuenta.html` («Mi cuenta», en el menú y arriba a la derecha) deja que cada cliente se registre,
+entre con su correo y contraseña, vea sus compras y su cashback, y escriba directo a Ikorart.
+Tú lo manejas desde el panel, en las secciones **Clientes** y **Chat**.
+
+### Activarlo (una sola vez)
+
+1. **Primero el administrador.** El administrador es siempre el *primer* usuario de Authentication → Users.
+   Si ya entras al panel, no tienes que hacer nada. Si aún no lo has creado, créalo **antes** de abrir el registro.
+2. Supabase → **SQL Editor → New query**, pega todo `supabase/clientes.sql` y pulsa **Run**.
+   No borra nada de lo que ya tienes, y puedes ejecutarlo otra vez sin problema.
+3. Supabase → **Authentication → Sign In / Providers → Email**: activa **Allow new users to sign up**.
+4. Supabase → **Authentication → URL Configuration**:
+   - **Site URL**: `https://wilsongalan-07.github.io/Ikorart-web/cuenta.html`
+   - **Redirect URLs**: agrega `https://wilsongalan-07.github.io/Ikorart-web/cuenta.html`
+   Así los enlaces de «confirma tu correo» y «recuperar contraseña» vuelven a «Mi cuenta».
+5. **Correos (importante).** El correo de prueba de Supabase solo llega a los miembros de tu equipo en Supabase,
+   no a clientes, y permite muy pocos envíos por hora. Elige una opción:
+   - **Recomendado:** conecta un servidor de correo gratuito (por ejemplo Resend o Brevo) en
+     **Authentication → Emails → SMTP Settings**. Así llegan la confirmación del registro y la recuperación de contraseña.
+   - **Rápido:** en **Sign In / Providers → Email** desactiva **Confirm email**. El cliente entra apenas se registra,
+     sin confirmar su correo. Ojo: sin SMTP, «¿Olvidaste tu contraseña?» tampoco le llegará a un cliente.
+6. Opcional: en **Authentication → Emails → Templates** puedes traducir al español los textos de los correos.
+
+### Cómo se usa
+
+- **Registro del cliente:** nombre y apellido, correo, teléfono (WhatsApp), dirección de entrega, punto de referencia
+  (opcional) y contraseña de al menos 8 caracteres con letras y números. Los campos con * son obligatorios.
+  Para entrar solo necesita correo y contraseña.
+- **Registrar una compra:** panel → **Clientes** → toca al cliente → «Registrar compra». Escribe qué compró
+  (te sugiere los ramos y su precio), el monto, la fecha y el método. El cashback se calcula solo.
+  Si el cliente usó parte de su saldo como descuento, ponlo en «Usó cashback»: la base de datos no deja
+  descontar más de lo que tiene. Si te equivocas, «Borrar» en el historial deshace esa compra.
+- **Porcentaje de cashback:** arriba en **Clientes** (empieza en 5 %). Cambiarlo solo afecta las compras nuevas.
+- **Chat:** lo que el cliente escribe en «Mi cuenta → Chat» te llega al panel → **Chat**, con un número de
+  mensajes sin leer en la pestaña. Responde desde ahí y el cliente lo ve en su chat.
+  Se actualiza solo cada pocos segundos (no hay notificación en el teléfono: revisa el panel).
+  Cada cliente puede enviar hasta 15 mensajes cada 5 minutos, para evitar abusos.
+- **Notas internas:** en la ficha del cliente puedes anotar gustos o fechas importantes. El cliente no las ve.
+- Cuando un cliente con sesión iniciada hace un pedido por WhatsApp desde el catálogo o «Pagos y entrega»,
+  el mensaje incluye «Cliente registrado: su correo», para que sepas a quién sumarle la compra.
+
+Cada cliente solo puede ver sus propios datos, compras y mensajes. No puede registrar compras ni cambiarse
+el saldo: eso solo lo hace el administrador desde el panel.

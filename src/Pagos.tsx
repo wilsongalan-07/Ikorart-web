@@ -6,6 +6,7 @@ import { Calculadora, ENTREGA_INICIAL, Entrega, Tarjeta, Total, extraEntrega, li
 import { Pagina, Portada, urlDe } from './sitio'
 import { ULTIMO_RAMO, useRamos } from './ramos'
 import { registrar } from './metricas'
+import { lineaCuenta } from './cliente-api'
 
 /* ---------------------------------------------------------------- pagos */
 function DatoPago({ etiqueta, valor }: { etiqueta: string; valor: string }) {
@@ -71,6 +72,7 @@ function Pagos() {
       actual.id === 'bolivares' && total != null && tasa &&
         `Monto en bolívares: ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}: ${formatoTasa(tasa)} por €)`,
       lineaTarjeta(tarjeta),
+      lineaCuenta(),
       referencia && `Referencia / comprobante: ${referencia.trim()}`,
       'Adjunto la captura del pago.',
     ].filter(Boolean) as string[]

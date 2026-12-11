@@ -14,7 +14,7 @@ gsap.registerPlugin(ScrollTrigger)
 export const CATALOGO_URL = './catalogo.html'
 export const INICIO_URL = './'
 
-export type PaginaId = 'inicio' | 'catalogo' | 'pagos' | 'cuidados' | 'resenas' | 'preguntas'
+export type PaginaId = 'inicio' | 'catalogo' | 'pagos' | 'cuidados' | 'resenas' | 'preguntas' | 'cuenta'
 
 export const PAGINAS: { id: PaginaId; nombre: string; href: string; nota: string }[] = [
   { id: 'inicio', nombre: 'Inicio', href: INICIO_URL, nota: 'La flor de palabras' },
@@ -23,6 +23,7 @@ export const PAGINAS: { id: PaginaId; nombre: string; href: string; nota: string
   { id: 'cuidados', nombre: 'Cuidados', href: './cuidados.html', nota: 'Cómo hacer durar tu ramo' },
   { id: 'resenas', nombre: 'Reseñas', href: './resenas.html', nota: 'Lo que cuentan de nosotros' },
   { id: 'preguntas', nombre: 'Preguntas', href: './preguntas.html', nota: 'Horario, delivery y más' },
+  { id: 'cuenta', nombre: 'Mi cuenta', href: './cuenta.html', nota: 'Compras, cashback y chat' },
 ]
 
 export function usePrefersReducedMotion() {

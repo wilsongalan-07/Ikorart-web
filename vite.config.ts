@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from 'vite'
 // base './' para que la página funcione en cualquier carpeta (GitHub Pages, Netlify o un hosting).
 // Páginas públicas: inicio, catálogo, pagos, cuidados, reseñas y preguntas.
 // panel.html es privado (métricas, catálogo y reseñas), sin enlaces ni indexación.
-const PUBLICAS = ['index', 'catalogo', 'pagos', 'cuidados', 'resenas', 'preguntas']
+const PUBLICAS = ['index', 'catalogo', 'pagos', 'cuidados', 'resenas', 'preguntas', 'cuenta']
 
 /* Transición entre páginas: va en el <head> para que el navegador la lea antes del primer dibujo. */
 const TRANSICION = `
