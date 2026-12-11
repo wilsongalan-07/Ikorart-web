@@ -16,7 +16,7 @@ set -Eeuo pipefail
 APP="${APP:-/opt/ikorart}"
 RAMA="${RAMA:-main}"
 RELEASES="${RELEASES:-/var/www/ikorart-releases}"
-WEB="${WEB:-/var/www/ikorart}"
+WEB="${WEB:-/var/www/ikorart/actual}"   # enlace a la versión publicada; su carpeta es del usuario ikorart
 GUARDAR="${GUARDAR:-5}"
 LOCK="${LOCK:-/tmp/ikorart-deploy.lock}"
 

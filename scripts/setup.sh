@@ -39,7 +39,8 @@ CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
 USUARIO=ikorart
 APP=/opt/ikorart
 RELEASES=/var/www/ikorart-releases
-WEB=/var/www/ikorart
+SITIO=/var/www/ikorart
+WEB=$SITIO/actual   # enlace que cambia deploy.sh; vive en una carpeta del usuario ikorart
 ACME=/var/www/acme
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_RAW="${SCRIPTS_RAW:-https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/${SCRIPTS_REF:-dominio-ikorart}/scripts}"
@@ -130,6 +131,9 @@ paso "5/8 Usuario $USUARIO y repo"
 id -u "$USUARIO" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/home/$USUARIO" --shell /bin/bash "$USUARIO"
 install -d -o "$USUARIO" -g "$USUARIO" -m 755 "$APP" "$RELEASES"
 install -d -m 755 "$ACME" /var/www
+# versiones anteriores de este script dejaban $SITIO como enlace; ahora es una carpeta
+if [ -L "$SITIO" ]; then rm -f "$SITIO"; fi
+install -d -o "$USUARIO" -g "$USUARIO" -m 755 "$SITIO"
 install -d -o "$USUARIO" -g "$USUARIO" -m 750 /var/log/ikorart
 printf 'RAMA=%s\n' "$RAMA" > /etc/ikorart/deploy.env
 chmod 644 /etc/ikorart/deploy.env
