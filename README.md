@@ -13,7 +13,8 @@ Dos páginas:
 
 ## Publicación
 
-Página publicada: https://wilsongalan-07.github.io/Ikorart-web/
+Página publicada: https://ikorart.com (dominio propio, ver `public/CNAME`).
+Respaldo: https://wilsongalan-07.github.io/Ikorart-web/
 
 Para que cada cambio en `main` se publique solo, en Settings → Pages → Source debe estar
 seleccionado **GitHub Actions** (ver `.github/workflows/pages.yml`). La rama `gh-pages`
