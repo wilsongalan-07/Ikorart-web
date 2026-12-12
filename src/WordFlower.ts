@@ -4,6 +4,10 @@
  * procedurally generated flower (stems, blades, petals, a drooping bud), follow a spring
  * towards targets that change with scroll (bloom → scatter → morph into a typographic word),
  * and are pushed away by the pointer.
+ *
+ * Crecimiento (setGrowth 0 → 1): la flor nace como una semilla (el centro, a ras de tierra), el tallo
+ * sube, salen las hojas, el capullo y por último se abren los pétalos. estallar() la deshace en polen
+ * y la deja otra vez en semilla.
  */
 
 export const MEMORIES = [
@@ -37,6 +41,7 @@ type Particle = {
   seed: number
   user: boolean
   tone: number // per-word opacity variation, precomputed
+  vis: boolean // visible en el crecimiento actual
   // cached targets
   fx: number
   fy: number
@@ -80,7 +85,6 @@ const CURVES: { c: Bezier; width: number; lanes: number; density: number; from?:
   const s = bez(STEM, SIDE_FROM_T)
   CURVES[1].c[0] = s
 }
-const HEAD = bez(STEM, 1)
 const BUD = CURVES[1].c[3]
 const PETALS = 6
 
@@ -124,6 +128,8 @@ export class WordFlower {
   private fade: CanvasGradient | null = null
   private fadeH = 0
   state: FlowerState = { bloom: 0.5, scatter: 0, morph: 0 }
+  private growth = 1 // a dónde va el crecimiento
+  private grown = 1 // crecimiento que se ve (se acerca suave a growth)
   color = '248, 230, 210'
   accent = '233, 207, 158' // champán: las palabras sembradas
 
@@ -155,6 +161,53 @@ export class WordFlower {
     Object.assign(this.state, s)
     this.needsDraw = true
     this.activo = performance.now()
+  }
+
+  /** 0 semilla → 1 flor completa. `suave` la deja crecer poco a poco; si no, salta. */
+  setGrowth(g: number, suave = true) {
+    this.growth = clamp01(g)
+    if (!suave || this.staticMode) this.grown = this.growth
+    this.activo = performance.now()
+    this.needsDraw = true
+  }
+
+  /** La flor se completó: estalla en polen desde el centro y vuelve a ser semilla. */
+  estallar() {
+    const c = this.toScreen(this.tip())
+    for (const p of this.particles) {
+      if (p.alpha < 0.05) continue
+      const dx = p.x - c.x, dy = p.y - c.y
+      const d = Math.hypot(dx, dy) || 1
+      const f = 18 + rand(p.seed + 11) * 26
+      p.vx += (dx / d) * f + (rand(p.seed + 12) - 0.5) * 10
+      p.vy += (dy / d) * f - 8 - rand(p.seed + 13) * 10
+    }
+    for (const p of this.particles) if (p.user) p.delay = -99 // las palabras de esta flor se van con el polen
+    this.shock = { x: c.x, y: c.y, t: performance.now() }
+    this.pollen = performance.now()
+    this.growth = 0
+    this.grown = 0
+    this.activo = performance.now()
+    this.needsDraw = true
+  }
+  private pollen = 0 // momento del último estallido: las palabras sembradas se van con él
+
+  /** Punta del tallo en unidades de flor: la semilla sube con ella hasta ser el centro de la flor. */
+  private tip(): Vec {
+    return bez(STEM, 0.42 + 0.58 * clamp01(this.grown / 0.55))
+  }
+
+  /** Qué parte de la flor ya existe con el crecimiento g. */
+  private visible(r: Recipe, seed: number, g: number) {
+    if (g >= 0.999) return true
+    if (r.kind === 'center') return true
+    if (r.kind === 'curve') {
+      if (r.curve === 0) return r.t <= 0.42 + 0.58 * clamp01(g / 0.55)
+      if (r.curve === 1) return g >= 0.42 + 0.18 * r.t
+      return g >= 0.1 + 0.36 * r.t
+    }
+    if (r.bud) return g >= 0.58 + rand(seed + 21) * 0.06
+    return g >= 0.6 + 0.3 * r.u + rand(seed + 22) * 0.08
   }
 
   resize(w: number, h: number) {
@@ -221,7 +274,7 @@ export class WordFlower {
       text, size, recipe, user, seed,
       tone: user ? 1 : 0.62 + rand(seed + 6) * 0.38,
       x: 0, y: 0, vx: 0, vy: 0, rot: 0, alpha: 0,
-      delay: 0,
+      delay: 0, vis: true,
       fx: 0, fy: 0, frot: 0, mx: 0, my: 0, mDelay: 0,
     }
     this.particles.push(p)
@@ -288,7 +341,18 @@ export class WordFlower {
       }
     }
     const r = Math.random()
-    const p = this.add({ kind: 'petal', petal: Math.floor(r * PETALS), u: 0.3 + Math.random() * 0.6, v: Math.random() * 1.6 - 0.8, bud: false }, clean, size, true)
+    const g = this.growth
+    let recipe: Recipe
+    if (g >= 0.7) recipe = { kind: 'petal', petal: Math.floor(r * PETALS), u: 0.3 + Math.random() * 0.6, v: Math.random() * 1.6 - 0.8, bud: false }
+    else if (g < 0.08) recipe = { kind: 'center', ang: r * Math.PI * 2, rad: 0.4 + Math.random() * 0.8 }
+    else {
+      // en el tallo que ya creció, o en una hoja si ya salieron
+      const hoja = g > 0.2 && Math.random() < 0.35
+      recipe = hoja
+        ? { kind: 'curve', curve: 2 + Math.floor(Math.random() * 2), t: Math.random() * clamp01((g - 0.1) / 0.36), lane: Math.random() - 0.5 }
+        : { kind: 'curve', curve: 0, t: Math.random() * (0.42 + 0.58 * clamp01(g / 0.55)), lane: Math.random() - 0.5 }
+    }
+    const p = this.add(recipe, clean, size, true)
     p.delay = 0
     return p
   }
@@ -299,7 +363,7 @@ export class WordFlower {
   }
 
   private flowerTarget(p: Particle, time: number) {
-    const { bloom } = this.state
+    const bloom = Math.min(this.state.bloom, 0.12 + 0.88 * clamp01((this.grown - 0.6) / 0.38))
     const sway = (y: number) => (this.staticMode ? 0 : Math.sin(time * 0.55 + y * 2.2) * 0.012 * y)
     const r = p.recipe
     let pos: Vec
@@ -314,13 +378,14 @@ export class WordFlower {
       pos = { x: q.x + nx * r.lane * w + sway(q.y), y: q.y + ny * r.lane * w }
       ang = -Math.atan2(tan.y, tan.x) // screen space (y flipped)
     } else if (r.kind === 'center') {
-      const c = HEAD
-      pos = { x: c.x + Math.cos(r.ang) * r.rad * 0.025 + sway(c.y), y: c.y + Math.sin(r.ang) * r.rad * 0.02 }
+      const c = this.tip()
+      const k = 1 + 1.6 * (1 - clamp01(this.grown / 0.35)) // de semilla, el centro es más grande y redondo
+      pos = { x: c.x + Math.cos(r.ang) * r.rad * 0.025 * k + sway(c.y), y: c.y + Math.sin(r.ang) * r.rad * 0.02 * k }
       ang = (r.ang - Math.PI) * 0.08
     } else {
       const b = r.bud ? 0.12 : bloom
       const n = r.bud ? 3 : PETALS
-      const c = r.bud ? BUD : HEAD
+      const c = r.bud ? BUD : this.tip()
       // closed: petals point up (or droop, for the bud); open: radial spread
       const baseUp = r.bud ? -Math.PI / 2 - 0.5 : Math.PI / 2
       const spread = (r.petal - (n - 1) / 2) * ((Math.PI * 2) / n)
@@ -421,11 +486,36 @@ export class WordFlower {
     const R = Math.max(70, Math.min(this.W, this.H) * 0.12)
     const shockAge = this.shock ? (now - this.shock.t) / 1000 : 99
     if (shockAge > 1.2) this.shock = null
+    if (Math.abs(this.growth - this.grown) > 0.0005) {
+      // tras un estallido espera a que el polen se vaya antes de volver a brotar
+      if (now - this.pollen > 1600) this.grown += (this.growth - this.grown) * Math.min(1, dt * 0.9)
+      this.activo = now
+    } else this.grown = this.growth
+    const sinPolen = now - this.pollen > 1400
+
+    if (!sinPolen) {
+      // durante el estallido el polen vuela libre y se apaga
+      for (const p of this.particles) {
+        p.x += p.vx * dt * 60
+        p.y += p.vy * dt * 60
+        p.vx *= 0.94
+        p.vy = p.vy * 0.94 - 0.15
+        p.alpha *= 0.955
+      }
+      return
+    }
+    if (this.pollen && this.particles.some((p) => p.user && p.delay === -99)) {
+      this.particles = this.particles.filter((p) => !(p.user && p.delay === -99))
+      this.computeMorphTargets()
+    }
 
     for (const p of this.particles) {
       this.flowerTarget(p, time)
-      const grow = this.staticMode ? 1 : clamp01((time - p.delay) / 0.9)
-      if (grow <= 0) continue
+      p.vis = p.user || this.visible(p.recipe, p.seed, this.grown)
+      const grow0 = this.staticMode ? 1 : clamp01((time - p.delay) / 0.9)
+      // lo que aún no creció no se ve, salvo cuando las palabras forman el isotipo
+      const grow = grow0 * Math.max(p.vis ? 1 : 0, this.state.morph > 0.35 ? clamp01((this.state.morph - 0.35) / 0.3) : 0)
+      if (grow0 <= 0) continue
 
       const m = this.staticMode ? (morph > 0.5 ? 1 : 0) : ease(clamp01((morph * 1.45 - p.mDelay)))
       let tx = p.fx + (p.mx - p.fx) * m
@@ -442,7 +532,7 @@ export class WordFlower {
         p.x = tx
         p.y = ty
         p.rot = trot
-        p.alpha = 1
+        p.alpha = grow
         continue
       }
 

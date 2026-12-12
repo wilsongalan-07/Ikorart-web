@@ -224,3 +224,68 @@ Partes: el **núcleo** (`bot/ikorart-bot.mjs`, servicio `ikorart-bot`) decide qu
 Sesiones en `/var/lib/ikorart-bot`, claves en `/etc/ikorart/bot.env` (solo root y el bot); las
 dependencias en `/opt/ikorart-bot`. Recursos: unos 200 MB de memoria en total y casi nada de procesador. Cuando GitHub trae una versión nueva del bot,
 se reinicia solo. En el panel se ve si cada red está vinculada, y se puede apagar cada una por separado.
+
+## Negocio: pedidos, clientes, inventario y finanzas
+
+`negocio-vps.sh` instala en la base de datos lo que usa **Panel → Negocio** (`supabase/negocio.sql`). Es seguro
+repetirlo: no borra nada.
+
+```bash
+bash /opt/ikorart/scripts/negocio-vps.sh            # instala o actualiza (tablas, web y servicio de la copia)
+bash /opt/ikorart/scripts/negocio-vps.sh estado     # cómo va la copia en Drive
+```
+
+- **Pedidos**: cada pedido con su código (#K7M2), cliente, ramo, color, cantidad, entrega (pick-up o delivery,
+  zona, lo cobrado y lo pagado al motorizado), para qué día y hora, forma de pago (Pago Móvil, Zelle, Binance,
+  efectivo en $ o Bs), monto en Bs y tasa, referencia, fecha del pedido, del pago y de la entrega, y su estado:
+  pendiente, pago por verificar, pagado, preparando, en camino, entregado o cancelado (con el motivo).
+  **Las comandas del bot entran solas** y los cambios de estado se reflejan en las dos partes.
+- **Clientes**: se arman solos con los pedidos (por teléfono): compras, gastado, ramo favorito, último pedido.
+  Las cuentas de clientes en la web siguen apagadas: esto es solo para el equipo.
+- **Inventario**: cada flor tiene un **código** (ROS-ROJ = rosa roja, GIR-AMA = girasol…) con su stock, mínimo
+  y costo. Cada ramo tiene una **receta** (Granate = 6 rosas). Cuando un pedido pasa a **pagado** (o más
+  adelante), el inventario descuenta solo lo que lleva el ramo, del color pedido; si se cancela o se borra,
+  lo devuelve. Compras, mermas y conteos se anotan en «Registrar en el inventario».
+- **Finanzas**: semana, mes, año o un rango; ventas por día y por forma de pago, gastos por categoría,
+  ganancia y su %, «en tablas» (punto de equilibrio), saldo de cada cuenta y el cierre de cada mes.
+
+Todo se puede descargar en CSV (se abre en Excel o Google Sheets).
+
+## Copia en Google Drive
+
+Una **Hoja de cálculo en tu Drive** recibe cada 2 minutos pedidos, clientes, inventario, movimientos,
+recetas, gastos y cuentas, y una pestaña **Resumen** que calcula cada mes con fórmulas de la propia hoja
+(funciona aunque el servidor esté apagado). Si la página falla, anota en **«Pedidos sin web»** o **«Gastos sin
+web»**: cuando el servidor vuelve, lo pasa solo a la web (descontando inventario) y marca la columna «Pasado a la
+web». Las demás pestañas se reescriben completas en cada copia: no escribas en ellas.
+
+Se instala una sola vez (desde el iPad sirve):
+
+1. En Google Drive: **Nuevo → Hojas de cálculo de Google**. Nómbrala «Ikorart · Negocio».
+2. **Extensiones → Apps Script**. Borra lo que haya y pega el script: en **Panel → Negocio → Finanzas →
+   Copia en Google Drive → «Copiar el script»** (es el archivo `drive/ikorart-drive.gs`). Guarda.
+3. Arriba elige la función **instalar** y pulsa **Ejecutar**. Google pide permiso: acepta (es tu propia hoja).
+   El registro de abajo muestra la **CLAVE**. No la mandes por chat ni en capturas.
+4. **Implementar → Nueva implementación → Aplicación web**. Ejecutar como: **Yo**. Quién tiene acceso:
+   **Cualquier usuario**. Implementar y copia la URL (termina en `/exec`).
+5. En el servidor:
+
+```bash
+bash /opt/ikorart/scripts/negocio-vps.sh drive          # pega la URL y la CLAVE (la clave no se ve al escribir)
+bash /opt/ikorart/scripts/negocio-vps.sh drive-ahora    # copia ya y muestra el resultado
+bash /opt/ikorart/scripts/negocio-vps.sh drive-quitar   # desconecta (la Hoja queda en tu Drive)
+```
+
+La URL y la clave quedan en `/etc/ikorart/negocio.env` (solo root y el servicio `ikorart-drive`). Si vuelves a
+ejecutar «instalar» en la Hoja, la clave no cambia. «Cualquier usuario» solo permite **llamar** al script con la
+clave; la Hoja sigue siendo privada de tu cuenta.
+
+## La flor de la portada
+
+La flor ya no recibe frases de visitantes: **crece con el negocio**. Cada pedido (de la web, del bot o del panel)
+y cada cliente nuevo que escribe al bot siembra una palabra. Empieza como semilla, le sale el tallo, las hojas, el
+capullo y se abre; al llegar a la meta (500 palabras) estalla, se guarda en **«Flores que crecieron»** (en el
+inicio y en Panel → Jardín) y nace otra. Cada 12 flores forman un ramo: un nuevo comienzo para la floristería.
+La meta, las flores por ramo y las palabras (sembrar a mano o borrar una) se cambian en **Panel → Jardín**.
+Las palabras no llevan datos de clientes: de un pedido se siembra el nombre del ramo; de un mensaje, una
+palabra cálida al azar.

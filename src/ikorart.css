@@ -1535,3 +1535,62 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-top__tasa strong { margin-left: 0; }
   .ik-top__tasa:not(:has(strong)) { display: none; }
 }
+
+/* ============================================================== la flor que crece con el negocio */
+.rs-semilla {
+  position: absolute;
+  z-index: 3;
+  left: max(5vw, 20px);
+  bottom: clamp(22px, 3vw, 38px);
+  width: min(380px, calc(100vw - 40px));
+  margin: 0;
+  font: 400 13px/1.55 var(--rs-sans);
+  color: var(--rs-cream-soft);
+  text-wrap: pretty;
+}
+.rs-semilla em { font-style: normal; color: var(--ik-champ); }
+.rs-semilla a { color: var(--rs-cream); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.rs-semilla a:hover { color: var(--ik-champ); }
+.rs-count__de { font-size: 0.42em; margin-left: 4px; color: var(--rs-cream-soft); vertical-align: 0.6em; }
+.rs-count__n { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .rs-semilla { left: 20px; right: 20px; width: auto; bottom: 28px; font-size: 12.5px; }
+  .rs-count { bottom: 118px; }
+}
+
+.fc { display: grid; gap: clamp(32px, 4vw, 52px); }
+.fc-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px clamp(24px, 5vw, 80px); align-items: end; }
+.fc-head .ik-h2 em { font-style: italic; color: var(--ik-champ); }
+.fc-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid rgba(248, 230, 210, 0.16); }
+.fc-cifras > div { padding: 18px 0 0; }
+.fc-cifras > div + div { padding-left: clamp(16px, 3vw, 40px); border-left: 1px solid rgba(248, 230, 210, 0.1); }
+.fc-cifras dt { font: 500 11px/1.3 var(--rs-sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--rs-cream-soft); }
+.fc-cifras dd { margin: 8px 0 0; font: 400 clamp(36px, 4vw, 56px)/1 var(--rs-serif); font-variant-numeric: tabular-nums; }
+.fc-cifras dd span { font-size: 0.42em; color: var(--rs-cream-soft); margin-left: 3px; }
+
+.fc-ramo { display: grid; gap: 16px; }
+.fc-ramo__t { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding-bottom: 12px; border-bottom: 1px solid rgba(248, 230, 210, 0.12);
+  font: 500 11px/1.3 var(--rs-sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--rs-cream-soft); }
+.fc-ramo__t span:first-child { color: var(--rs-cream); }
+.fc-ramo.is-completo .fc-ramo__t span:last-child { color: var(--ik-champ); }
+.fc-lugares { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(12px, 2vw, 28px) clamp(8px, 1.6vw, 20px); }
+.fc-lugar { display: grid; justify-items: center; gap: 6px; text-align: center; min-width: 0; }
+.fc-lugar img, .fc-lugar svg { width: clamp(46px, 5vw, 64px); height: auto; aspect-ratio: 1; }
+.fc-lugar__n { font: 400 18px/1 var(--rs-serif); }
+.fc-lugar__f { font: 500 10.5px/1.2 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); font-variant-numeric: tabular-nums; }
+.fc-lugar.is-crecida img { animation: fc-abre 1.1s var(--ik-ease, cubic-bezier(.2,.7,.2,1)) both; }
+@keyframes fc-abre { from { opacity: 0; transform: scale(0.6) rotate(-12deg); } }
+.fc-aro { fill: none; stroke: rgba(248, 230, 210, 0.14); stroke-width: 1.5; }
+.fc-aro__p { fill: none; stroke: var(--ik-champ); stroke-width: 1.5; stroke-linecap: round; transition: stroke-dasharray 1.2s ease; }
+.fc-semilla { fill: var(--ik-champ); opacity: 0.9; }
+.fc-lugar.is-creciendo .fc-lugar__f { color: var(--ik-champ); }
+.fc-lugar.is-vacio span { display: block; width: clamp(46px, 5vw, 64px); aspect-ratio: 1; border-radius: 50%; border: 1px dashed rgba(248, 230, 210, 0.16); }
+@media (max-width: 860px) {
+  .fc-head { grid-template-columns: 1fr; }
+  .fc-lugares { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .fc-lugares { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fc-cifras dt { letter-spacing: 0.08em; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .fc-lugar.is-crecida img { animation: none; } .fc-aro__p { transition: none; } }

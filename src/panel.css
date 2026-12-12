@@ -345,3 +345,13 @@
 .pn-bot__comanda :is(input, select) { min-width: 0; padding: 7px 0; border: 0; border-bottom: 1px solid var(--ik-line-2); border-radius: 0; background: transparent; color: var(--rs-cream); font: 400 16px/1.4 var(--rs-sans); outline: none; }
 .pn-bot__comanda :is(input, select):focus { border-bottom-color: var(--ik-champ); }
 .pn-bot__comanda select option { background: var(--pn-surface); }
+
+/* Jardín: la flor que crece con el negocio */
+.jd-de { font-size: 0.45em; color: var(--rs-cream-soft); }
+.jd-barra { height: 3px; margin: 12px 0 2px; background: rgba(248, 230, 210, 0.12); border-radius: 2px; overflow: hidden; }
+.jd-barra span { display: block; height: 100%; background: var(--ik-champ); border-radius: inherit; transition: width 0.8s var(--ik-ease); }
+.jd-ajustes { align-items: start; margin-bottom: 20px; }
+.jd-form { display: grid; gap: 16px; }
+.jd-form h2 { margin: 0; }
+.jd-form .pn-nota { margin: 0; }
+.jd-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

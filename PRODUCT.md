@@ -31,8 +31,10 @@ dedica con flores, y cualquier visitante puede sembrar la suya en una flor compa
   calculadora y formulario de pedido).
 - Catálogo de 15 ramos ordenados de menor a mayor precio; datos en `src/ikorart.config.ts`.
 - Tasa euro BCV consultada en el navegador (DolarAPI, con respaldos) y guardada 30 minutos.
-- Jardín compartido de palabras en Supabase, pendiente de activar (faltan URL y clave del proyecto);
-  se reinicia a las 1000 palabras. Sin Supabase, cada visitante ve solo sus palabras.
+- La flor de palabras de la portada crece con el negocio: cada pedido y cada cliente nuevo que escribe siembra
+  una palabra; a las 500 se completa, pasa a «Flores que crecieron» y nace otra. Los visitantes solo miran.
+- Panel privado (panel.ikorart.com): pedidos, clientes, inventario por códigos con recetas, finanzas, y copia
+  de todo en una Hoja de Google Drive.
 - Sitio estático: sin servidor propio ni pagos en línea; todo pedido termina en WhatsApp.
 - Idioma: español (Venezuela).
 

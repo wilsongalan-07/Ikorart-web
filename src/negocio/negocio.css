@@ -251,3 +251,10 @@
 .ng-hoja .ng-tabla td:first-child, .ng-hoja .ng-tabla th:first-child { position: sticky; left: 0; z-index: 1; background: #24000e; }
 .ng-hoja .ng-tabla th:first-child { z-index: 3; background: #22000d; }
 .ng-hoja .ng-fila:hover td:first-child { background: #2a0412; }
+
+/* copia en Drive */
+.ng-drive { display: grid; gap: 14px; }
+.ng-drive h2 { margin: 0; }
+.ng-pasos { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; color: var(--rs-cream-soft); font-size: 14px; line-height: 1.55; }
+.ng-pasos b { color: var(--rs-cream); font-weight: 500; }
+.ng-pasos code { font-size: 12.5px; padding: 2px 6px; border-radius: 4px; background: rgba(248, 230, 210, 0.08); color: var(--rs-cream); overflow-wrap: anywhere; }

@@ -86,7 +86,7 @@ components:
 Una floristería de barrio parisino vista de noche: vitrina en vino de marca, papel crema, filetes finos
 y un solo detalle dorado en champán. Las fotos reales de los ramos son lo que se mira; la interfaz es
 tipografía, aire y líneas de un píxel. Lo romántico vive en la portada, donde una flor hecha de palabras
-se convierte en el isotipo de Ikorart, y en el champán de las palabras que siembra cada visitante.
+se convierte en el isotipo de Ikorart, y en el champán de las palabras que siembra cada pedido o mensaje.
 
 El catálogo es sobrio y funcional: nombre en serif, precio en champán, equivalente en bolívares en letra
 pequeña y un enlace para pedir. Nada de cajas ni sombras alrededor de los ramos.
@@ -186,8 +186,12 @@ El único círculo es el botón de cerrar la ficha. Las fotos de los ramos siemp
   a derecha en el elemento activo, con un contador pequeño en champán.
 
 ### Flor de palabras (signature)
-Lienzo con cientos de palabras que forman una flor y, al bajar, el isotipo de Ikorart. Palabras base en crema;
-las sembradas por visitantes en champán (233, 207, 158). El campo "Sembrar" va abajo a la izquierda.
+Lienzo con cientos de palabras que forman una flor y, al bajar, el isotipo de Ikorart. La flor crece con el
+negocio (semilla → tallo → hojas → capullo → flor) según las palabras sembradas sobre la meta; al completarse
+estalla en polen y vuelve a semilla. Palabras base en crema; las sembradas por pedidos y mensajes en champán
+(233, 207, 158). Abajo a la izquierda, una línea explica cómo crece; a la derecha, el contador «236/500».
+Debajo de la portada, «Flores que crecieron»: un ramo de 12 lugares por fila (isotipo = flor completa,
+aro de avance = la que crece, círculo punteado = por venir).
 
 ## Do's and Don'ts
 

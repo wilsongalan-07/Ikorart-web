@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
-import { conectarJardin, jardinCompartido, revisar, sembrar, MAX_LARGO } from './jardin'
-import { esOfensivo } from './filtro'
+import { escucharJardin, type EstadoJardin } from './jardin'
 import { CATALOGO_URL, Flecha } from './comun'
 import { registrar } from './metricas'
 import logoCrema from './assets/logo-crema.png'
@@ -23,15 +22,11 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   const trackRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
   const flowerRef = useRef<WordFlower | null>(null)
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [count, setCount] = useState(0)
-  const [draft, setDraft] = useState('')
-  const malo = Boolean(draft.trim()) && esOfensivo(draft)
-  const [planted, setPlanted] = useState<string | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
+  const [jardin, setJardin] = useState<EstadoJardin | null>(null)
+  const [estallo, setEstallo] = useState<number | null>(null) // número de la flor que acaba de completarse
 
   /* ------------------------------------------------------------ engine */
   useEffect(() => {
@@ -73,13 +68,14 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
 
     ready.then(() => {
       if (disposed) return
+      // nace como semilla y crece hasta donde va el negocio: cada pedido y cada mensaje es una palabra
+      flower.setGrowth(0, false)
       flower.resize(stage.clientWidth, stage.clientHeight)
-      setCount(flower.count)
-      // el jardín compartido: las palabras de todos se suman a la misma flor
-      desconectar = conectarJardin(
-        (textos) => { flower.plantMany(textos); setCount(flower.count) },
-        () => { flower.clearPlanted(); setCount(flower.count) },
-      )
+      desconectar = escucharJardin({
+        estado: (e) => { flower.setGrowth(e.semillas / Math.max(1, e.meta)); setJardin(e) },
+        palabras: (textos) => flower.plantMany(textos),
+        completa: (_e, anterior) => { flower.estallar(); setEstallo(anterior.flor) },
+      })
       setStatus('ready')
       ro = new ResizeObserver(() => flower.resize(stage.clientWidth, stage.clientHeight))
       ro.observe(stage)
@@ -115,7 +111,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
       const r = stage.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
-    const isUi = (e: PointerEvent) => !!(e.target as HTMLElement).closest('input, button, form, a')
+    const isUi = (e: PointerEvent) => !!(e.target as HTMLElement).closest('button, a')
     const move = (e: PointerEvent) => {
       if (isUi(e)) return flowerRef.current?.setPointer(0, 0, false)
       const p = local(e)
@@ -155,7 +151,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         const cargando = document.documentElement.classList.contains('ik-cargando')
         const intro = gsap.timeline({ defaults: { ease: 'expo.out' }, delay: cargando ? 0.15 : 0.2, paused: cargando })
           .from('.rs-head .li', { yPercent: 110, duration: 1.6, stagger: 0.1 }, 0.1)
-          .from('.rs-kicker, .ik-cta, .rs-count__n, .rs-form, .rs-hint__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.08 }, 0.8)
+          .from('.rs-kicker, .ik-cta, .rs-count__n, .rs-semilla, .rs-hint__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.08 }, 0.8)
         if (cargando) window.addEventListener('ik:listo', () => intro.play(), { once: true })
       }
 
@@ -174,7 +170,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
       tl.to(story, { p: 1, duration: F, onUpdate: () => apply(story.p) }, 0)
         .to('.rs-hint', { opacity: 0, duration: 0.05 }, 0)
         .to('.rs-head', { autoAlpha: 0, y: -30, duration: 0.12 * F }, 0.38 * F)
-        .to('.rs-count', { opacity: 0, duration: 0.08 * F }, 0.5 * F)
+        .to('.rs-count, .rs-semilla', { opacity: 0, duration: 0.08 * F }, 0.5 * F)
         .fromTo('.rs-outro', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.86 * F)
         .to({}, { duration: 1 - F }, F)
 
@@ -197,39 +193,14 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     return () => ctx.revert()
   }, [reduced])
 
-  /* ---------------------------------------------------------- planting */
-  const onPlant = async (e: FormEvent) => {
-    e.preventDefault()
-    const text = draft.replace(/\s+/g, ' ').trim()
-    const flower = flowerRef.current
-    const stage = stageRef.current
-    if (!text) { inputRef.current?.focus(); return }
-    if (!flower || !stage) return
-    const problema = revisar(text)
-    if (problema) { setAviso(problema); return }
-    const ir = inputRef.current?.getBoundingClientRect()
-    const sr = stage.getBoundingClientRect()
-    flower.plant(text, ir ? { x: ir.left - sr.left + 40, y: ir.top - sr.top } : { x: sr.width / 2, y: sr.height })
-    setCount(flower.count)
-    setPlanted(text.slice(0, MAX_LARGO))
-    setAviso(null)
-    setDraft('')
-    const ok = await sembrar(text)
-    if (ok) registrar('siembra')
-    if (!ok) setAviso('Quedó en tu flor, pero no pudimos compartirla ahora.')
-  }
-
   useEffect(() => {
-    if (!planted) return
-    const t = setTimeout(() => setPlanted(null), 3200)
+    if (estallo == null) return
+    const t = setTimeout(() => setEstallo(null), 6000)
     return () => clearTimeout(t)
-  }, [planted])
+  }, [estallo])
 
-  useEffect(() => {
-    if (!aviso) return
-    const t = setTimeout(() => setAviso(null), 4200)
-    return () => clearTimeout(t)
-  }, [aviso])
+  const meta = jardin?.meta ?? 500
+  const n = jardin?.semillas ?? 0
 
   return (
     <section ref={trackRef} className="rs-track" data-status={status} aria-label="Ikorart — una flor hecha de palabras">
@@ -266,13 +237,13 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
           </div>
         </div>
 
-        <p className="rs-count" aria-live="polite">
-          <span className="rs-count__n">{String(count).padStart(4, '0')}</span>
-          <span>palabras en flor</span>
+        <p className="rs-count">
+          <span className="rs-count__n">{String(n).padStart(3, '0')}<span className="rs-count__de">/{meta}</span></span>
+          <span>{jardin ? `palabras · flor nº ${jardin.flor}` : 'palabras'}</span>
         </p>
 
         <div className="rs-outro">
-          <p>Cada palabra aquí es algo que alguien quiso decir con flores.</p>
+          <p>Cada palabra es alguien que nos escribió o eligió unas flores.</p>
           <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
             Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
           </a>
@@ -282,36 +253,11 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
           <span className="rs-hint__in">Desliza para florecer</span>
         </div>
 
-        {status !== 'failed' && (
-          <form className="rs-form" onSubmit={onPlant}>
-            <label htmlFor="rs-memory" className="rs-form__label">
-              {malo ? <em>Esa palabra no florece aquí. Prueba con otra más bonita.</em>
-                : aviso ? <em>{aviso}</em>
-                : planted ? <>Sembrada: <em>“{planted}”</em></>
-                : jardinCompartido ? 'Siembra una palabra en la flor de todos' : 'Siembra una dedicatoria'}
-            </label>
-            <div className="rs-form__row">
-              <input
-                id="rs-memory"
-                ref={inputRef}
-                value={draft}
-                maxLength={MAX_LARGO}
-                autoComplete="off"
-                placeholder="ej. te quiero bonito"
-                onChange={(e) => { setDraft(e.target.value.slice(0, MAX_LARGO)); if (aviso) setAviso(null) }}
-                aria-invalid={malo || undefined}
-                aria-describedby="rs-cuenta"
-                disabled={status !== 'ready'}
-              />
-              <span id="rs-cuenta" className={`rs-form__cuenta${draft.length >= MAX_LARGO ? ' is-full' : ''}`} aria-live="polite">
-                {draft.length}/{MAX_LARGO}
-              </span>
-              <button type="submit" className={draft.trim() && !malo ? 'is-ready' : ''} disabled={status !== 'ready' || malo} aria-label="Sembrar dedicatoria">
-                Sembrar
-              </button>
-            </div>
-          </form>
-        )}
+        <p className="rs-semilla" aria-live="polite">
+          {estallo != null
+            ? <><em>La flor nº {estallo} se completó.</em> Ya está en <a href="#flores">Flores que crecieron</a> y una semilla nueva empieza a crecer.</>
+            : <>Esta flor crece con Ikorart: cada pedido y cada mensaje siembra una palabra. Con {meta} se abre y <a href="#flores">nace otra</a>.</>}
+        </p>
 
         {status === 'failed' && (
           <p className="rs-error">Este navegador no puede dibujar la flor de palabras. La página se lee igual de arriba abajo.</p>

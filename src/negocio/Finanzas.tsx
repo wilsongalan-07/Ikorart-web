@@ -198,6 +198,8 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
         </div>
         <p className="pn-nota ng-nota-0">«En tablas» es cuando lo ganado y lo gastado quedan a menos del 2 % de diferencia.</p>
       </section>
+
+      <CopiaDrive />
     </>
   )
 }
@@ -307,5 +309,39 @@ function NuevoGasto({ pedir, tasa, listo }: { pedir: Comun['pedir']; tasa: numbe
       {error && <p className="pn-error" role="alert">{error}</p>}
       <div className="ng-entrada__acc"><button className="ik-btn ik-btn--solid" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Anotar gasto'}</button></div>
     </form>
+  )
+}
+
+/** Instrucciones de la copia en Google Drive, con el script listo para copiar (no lleva claves: la clave la crea la Hoja). */
+function CopiaDrive() {
+  const [copiado, setCopiado] = useState<'' | 'ok' | 'error'>('')
+  const copiar = async () => {
+    try {
+      const { default: script } = await import('../../drive/ikorart-drive.gs?raw')
+      await navigator.clipboard.writeText(script)
+      setCopiado('ok')
+    } catch { setCopiado('error') }
+    window.setTimeout(() => setCopiado(''), 4000)
+  }
+  return (
+    <section className="pn-marco pn-card ng-drive">
+      <h2>Copia en Google Drive</h2>
+      <p className="pn-nota ng-nota-0">
+        Una Hoja de cálculo en tu Drive recibe cada 2 minutos los pedidos, clientes, inventario, gastos y cuentas. Si la
+        página falla, anota ahí en «Pedidos sin web» o «Gastos sin web» y el servidor lo pasa solo cuando vuelve.
+      </p>
+      <ol className="ng-pasos">
+        <li>En Drive: <b>Nuevo → Hojas de cálculo</b>. Ponle «Ikorart · Negocio».</li>
+        <li><b>Extensiones → Apps Script</b>. Borra lo que haya y pega el script (botón de abajo). Guarda.</li>
+        <li>Elige la función <b>instalar</b> y pulsa <b>Ejecutar</b>. Acepta los permisos. El registro muestra la clave: no la compartas.</li>
+        <li><b>Implementar → Nueva implementación → Aplicación web</b>. Ejecutar como: Yo. Acceso: Cualquier usuario. Copia la URL.</li>
+        <li>En el servidor: <code>bash /opt/ikorart/scripts/negocio-vps.sh drive</code> y pega la URL y la clave.</li>
+      </ol>
+      <div className="ng-entrada__acc">
+        <button type="button" className="ik-btn ik-btn--solid" onClick={copiar}>
+          {copiado === 'ok' ? 'Script copiado' : copiado === 'error' ? 'No se pudo copiar' : 'Copiar el script'}
+        </button>
+      </div>
+    </section>
   )
 }

@@ -1,153 +1,131 @@
 /**
- * Jardín compartido: las dedicatorias que siembra cualquier visitante se suman a la misma flor.
+ * La flor de Ikorart: crece con el negocio.
  *
- * Con Supabase configurado (JARDIN.url y JARDIN.clave en ikorart.config.ts) las palabras se guardan
- * en la tabla `dedicatorias` y todos las ven. La base de datos se reinicia sola al llegar a
- * JARDIN.limite palabras (ver supabase/jardin.sql). Sin configurar, la flor guarda las
- * dedicatorias solo en este navegador, como antes.
+ * Cada pedido y cada cliente que escribe siembra una palabra (lo hace la base de datos sola, ver
+ * supabase/negocio.sql). Al llegar a la meta (500 por defecto) la flor se completa, se guarda en
+ * «Flores que crecieron» y empieza otra desde semilla. Cada `por_ramo` flores forman un ramo: un
+ * nuevo comienzo para la floristería.
+ *
+ * Los visitantes no escriben nada: solo miran. Aquí no hay datos de clientes, solo las palabras.
  */
+import { useEffect, useState } from 'react'
 import { JARDIN } from './ikorart.config'
-import { esOfensivo } from './filtro'
 
-export type Dedicatoria = { id: number; texto: string }
+export type Crecida = { n: number; desde: string; hasta: string; semillas: number }
+export type EstadoJardin = {
+  flor: number
+  meta: number
+  semillas: number
+  por_ramo: number
+  ultima: number
+  crecidas: Crecida[]
+}
 
-const LOCAL_KEY = 'ikorart:dedicatorias'
-const ULTIMA_KEY = 'ikorart:ultima-siembra'
-export const MAX_LARGO = 30
 /** La flor muestra las palabras más recientes; más no caben sin que se ponga lenta. */
 export const EN_FLOR = 170
-const ESPERA_MS = 8000 // una dedicatoria cada 8 s por visitante
-
 export const jardinCompartido = Boolean(JARDIN.url && JARDIN.clave)
 
-export function revisar(texto: string): string | null {
-  const t = texto.replace(/\s+/g, ' ').trim()
-  if (!t) return 'Escribe una palabra o una frase corta.'
-  if (t.length > MAX_LARGO) return `Máximo ${MAX_LARGO} caracteres.`
-  if (/(https?:|www\.|\.com|@)/i.test(t)) return 'Sin enlaces ni usuarios, solo palabras.'
-  if (esOfensivo(t)) return 'Esa palabra no florece aquí. Prueba con otra más bonita.'
-  try {
-    const ultima = Number(localStorage.getItem(ULTIMA_KEY) || 0)
-    if (Date.now() - ultima < ESPERA_MS) return 'Espera un momento antes de sembrar otra.'
-  } catch { /* sin almacenamiento: no limitamos */ }
-  return null
+const VACIO: EstadoJardin = { flor: 1, meta: 500, semillas: 0, por_ramo: 12, ultima: 0, crecidas: [] }
+
+type Oyente = {
+  estado?: (e: EstadoJardin) => void
+  palabras?: (textos: string[]) => void
+  completa?: (e: EstadoJardin, anterior: EstadoJardin) => void
 }
 
-const marcarSiembra = () => {
-  try { localStorage.setItem(ULTIMA_KEY, String(Date.now())) } catch { /* nada */ }
-}
+const oyentes = new Set<Oyente>()
+let estado: EstadoJardin | null = null
+let palabras: string[] = [] // las de la flor actual (las más recientes), para quien llegue tarde
+let vistas = 0 // id de la última palabra que ya repartimos
+let timer = 0
+let vivo = false
 
-/* ------------------------------------------------------------ local */
-function leerLocal(): string[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]')
-    return Array.isArray(list) ? list.filter((s) => typeof s === 'string').slice(-60) : []
-  } catch {
-    return []
-  }
-}
-function guardarLocal(texto: string) {
-  try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify([...leerLocal(), texto].slice(-60)))
-  } catch { /* nada */ }
-}
+const base = () => JARDIN.url.replace(/\/$/, '')
+const cab = () => ({ apikey: JARDIN.clave, Authorization: `Bearer ${JARDIN.clave}` })
 
-/* --------------------------------------------------------- supabase */
-const rest = (q: string) => `${JARDIN.url.replace(/\/$/, '')}/rest/v1/dedicatorias${q}`
-const cabeceras = () => ({ apikey: JARDIN.clave, Authorization: `Bearer ${JARDIN.clave}` })
-
-async function pedir(q: string): Promise<Dedicatoria[]> {
-  const r = await fetch(rest(q), { headers: cabeceras(), cache: 'no-store' })
+async function leerEstado(): Promise<EstadoJardin> {
+  const r = await fetch(`${base()}/rest/v1/rpc/jardin_estado`, {
+    method: 'POST', headers: { ...cab(), 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store',
+  })
   if (!r.ok) throw new Error(`jardín ${r.status}`)
-  return r.json()
+  const e = await r.json()
+  return { ...VACIO, ...e, crecidas: Array.isArray(e?.crecidas) ? e.crecidas : [] }
 }
 
-/**
- * Se conecta al jardín. `alLlegar` recibe palabras nuevas (de cualquiera); `alReiniciar` avisa
- * que el jardín volvió a empezar desde cero. Devuelve la función para desconectarse.
- */
-export function conectarJardin(alLlegar: (textos: string[]) => void, alReiniciar: () => void): () => void {
-  if (!jardinCompartido) {
-    const locales = leerLocal()
-    if (locales.length) alLlegar(locales)
-    return () => {}
-  }
-
-  let primera = 0 // id más antiguo que tenemos: si desaparece, el jardín se reinició
-  let ultima = 0
-  let vivo = true
-  let timer = 0
-
-  const ciclo = async () => {
-    try {
-      if (ultima === 0) {
-        const todas = (await pedir(`?select=id,texto&order=id.desc&limit=${EN_FLOR}`)).reverse()
-        if (!vivo) return
-        if (todas.length) {
-          primera = todas[0].id
-          ultima = todas[todas.length - 1].id
-          alLlegar(todas.map((d) => d.texto))
-        } else {
-          ultima = -1 // jardín vacío: seguimos preguntando por las nuevas
-        }
-      } else {
-        const [nuevas, inicio] = await Promise.all([
-          pedir(`?select=id,texto&id=gt.${Math.max(0, ultima)}&order=id.asc&limit=200`),
-          primera ? pedir('?select=id,texto&order=id.asc&limit=1') : Promise.resolve([]),
-        ])
-        if (!vivo) return
-        if (primera && (!inicio.length || inicio[0].id > primera)) {
-          // se alcanzó el límite y la base de datos se vació: empezamos una flor nueva
-          primera = 0
-          ultima = 0
-          pendientes.length = 0
-          alReiniciar()
-          return ciclo()
-        }
-        const ajenas = nuevas.filter((d) => {
-          const i = pendientes.indexOf(d.texto) // las que sembró este visitante ya están en la flor
-          if (i < 0) return true
-          pendientes.splice(i, 1)
-          return false
-        })
-        if (nuevas.length) {
-          if (!primera) primera = nuevas[0].id
-          ultima = nuevas[nuevas.length - 1].id
-        }
-        if (ajenas.length) alLlegar(ajenas.map((d) => d.texto))
-      }
-    } catch {
-      /* sin conexión: lo intentamos de nuevo en el próximo ciclo */
-    }
-    if (vivo) timer = window.setTimeout(ciclo, document.hidden ? 60000 : 15000)
-  }
-  ciclo()
-
-  return () => {
-    vivo = false
-    clearTimeout(timer)
-  }
+async function leerPalabras(flor: number, desde: number): Promise<{ id: number; texto: string }[]> {
+  const q = desde > 0
+    ? `flor=eq.${flor}&id=gt.${desde}&order=id.asc&limit=300`
+    : `flor=eq.${flor}&order=id.desc&limit=${EN_FLOR}`
+  const r = await fetch(`${base()}/rest/v1/semillas?select=id,texto&${q}`, { headers: cab(), cache: 'no-store' })
+  if (!r.ok) throw new Error(`semillas ${r.status}`)
+  const l: { id: number; texto: string }[] = await r.json()
+  return desde > 0 ? l : l.reverse()
 }
 
-const pendientes: string[] = []
-
-/** Guarda una dedicatoria (ya revisada). Devuelve false si no se pudo guardar en el jardín compartido. */
-export async function sembrar(texto: string): Promise<boolean> {
-  const limpio = texto.replace(/\s+/g, ' ').trim().slice(0, MAX_LARGO)
-  marcarSiembra()
-  if (!jardinCompartido) {
-    guardarLocal(limpio)
-    return true
-  }
-  pendientes.push(limpio)
+async function ciclo() {
   try {
-    const r = await fetch(rest(''), {
-      method: 'POST',
-      headers: { ...cabeceras(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ texto: limpio }),
-    })
-    if (r.ok) return true
-  } catch { /* sin conexión */ }
-  pendientes.splice(pendientes.indexOf(limpio), 1)
-  return false
+    const e = await leerEstado()
+    const anterior = estado
+    estado = e
+    if (anterior && e.flor !== anterior.flor) {
+      // la flor se completó: estalla y empieza otra
+      palabras = []
+      vistas = 0
+      oyentes.forEach((o) => o.completa?.(e, anterior))
+    }
+    oyentes.forEach((o) => o.estado?.(e))
+    if (e.ultima > vistas) {
+      const nuevas = await leerPalabras(e.flor, vistas)
+      if (nuevas.length) {
+        vistas = Math.max(...nuevas.map((x) => x.id))
+        const textos = nuevas.map((x) => x.texto)
+        palabras = [...palabras, ...textos].slice(-EN_FLOR)
+        oyentes.forEach((o) => o.palabras?.(textos))
+      }
+    }
+  } catch { /* sin conexión: otra vez en el próximo ciclo */ }
+  if (vivo) timer = window.setTimeout(ciclo, document.hidden ? 90000 : 20000)
+}
+
+/** Escucha la flor. Quien llega tarde recibe enseguida el estado y las palabras que ya hay. */
+export function escucharJardin(o: Oyente): () => void {
+  oyentes.add(o)
+  if (estado) {
+    o.estado?.(estado)
+    if (palabras.length) o.palabras?.(palabras)
+  }
+  if (!vivo) {
+    vivo = true
+    if (jardinCompartido) ciclo()
+    else if (!estado) { estado = VACIO; o.estado?.(VACIO) }
+  }
+  return () => {
+    oyentes.delete(o)
+    if (!oyentes.size) { vivo = false; clearTimeout(timer) }
+  }
+}
+
+/** Estado de la flor para componentes (null mientras carga). */
+export function useJardin() {
+  const [e, setE] = useState<EstadoJardin | null>(estado)
+  useEffect(() => escucharJardin({ estado: setE }), [])
+  return e
+}
+
+export type Lugar = Crecida | 'creciendo' | null
+
+/** Flores agrupadas en ramos de `por_ramo` lugares; el último incluye la flor que está creciendo. */
+export function ramosDe(e: EstadoJardin) {
+  const n = Math.max(1, e.por_ramo)
+  const total = e.crecidas.length + 1
+  const ramos: { numero: number; flores: Lugar[]; completo: boolean }[] = []
+  for (let r = 0; r * n < total; r++) {
+    const flores: Lugar[] = []
+    for (let i = 0; i < n; i++) {
+      const k = r * n + i
+      flores.push(k < e.crecidas.length ? e.crecidas[k] : k === e.crecidas.length ? 'creciendo' : null)
+    }
+    ramos.push({ numero: r + 1, flores, completo: (r + 1) * n <= e.crecidas.length })
+  }
+  return ramos
 }
