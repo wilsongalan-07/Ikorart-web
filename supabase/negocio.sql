@@ -488,6 +488,8 @@ begin
 end
 $seg$;
 grant select on public.inventario to authenticated, service_role;
+-- el bot (en el grupo del equipo) lee las métricas de la web
+do $v$ begin if to_regclass('public.visitas') is not null then grant select on public.visitas to service_role; end if; end $v$;
 revoke all on public.inventario from anon;
 
 -- la portada: las palabras de la flor que está creciendo (solo el texto)

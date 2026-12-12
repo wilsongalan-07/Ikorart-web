@@ -148,7 +148,8 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
         pagos y la tasa euro del BCV, y toma <b>comandas</b> paso a paso. Lo que no sabe se lo pasa a una persona: lo ves
         abajo en «Esperan a una persona» y llega al grupo de WhatsApp «Bot Registro Ikorart»,
         junto con cada comanda, cada pago por verificar y su avance. Si alguien del equipo contesta desde el
-        teléfono, el bot deja de responder en esa conversación.
+        teléfono, el bot deja de responder en esa conversación. En el grupo, a cualquier hora, el equipo puede
+        preguntarle por ventas, visitas, inventario, finanzas y pedidos (escriban <b>bot</b> para ver la lista).
       </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}
       {toast && <p className="pn-toast" role="status"><span>{toast}</span></p>}

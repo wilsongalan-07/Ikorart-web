@@ -262,6 +262,13 @@ orden») con el enlace para dejar su reseña. Para apagar ambos: `RESENA_AL_PAGA
 **Bienvenida:** a quien escribe por primera vez, aunque el bot esté fuera de su horario, le manda un saludo
 con el enlace de la web (una sola vez). Para apagarlo: `BIENVENIDA=0`. Ambas en `/etc/ikorart/bot.env`.
 
+**Consultas del panel (solo en el grupo, a cualquier hora):** escriban en el grupo *bot* (o *menú*) para ver
+la lista. Entiende cosas como *resumen*, *ventas de hoy*, *ventas del mes pasado*, *¿cuántas personas han
+entrado a la página?*, *inventario*, *¿cuántas rosas hay?*, *finanzas*, *pedidos* o *clientes*. Responde citando
+la pregunta, con emojis y barras. Por privado, con los clientes, nunca da esta información. Si dice que no
+tiene permiso para las visitas, corre `bash /opt/ikorart/scripts/negocio-vps.sh`. Para apagarlo:
+`CONSULTAS_GRUPO=0`.
+
 Lo más seguro es darle el **enlace de invitación** del grupo: `bash /opt/ikorart/scripts/bot-vps.sh grupo`
 y pegarlo (si el número del negocio no está en el grupo, entra solo con ese enlace). También sirve el
 nombre exacto del grupo (no importan mayúsculas ni acentos); si no lo encuentra, el registro del bot

@@ -13,6 +13,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { entender, responder as consultaPanel } from './consultas.mjs'
 import { atender, bienvenida, confirmacionPago, entregadoYResena, consultarTasa } from './respuestas.mjs'
 
 const E = process.env
@@ -423,7 +424,16 @@ export function crearServidor() {
         return json(res, 200, { avisos: detalle.map((a) => a.texto), detalle })
       }
       if (url.pathname === '/salientes') return json(res, 200, { salientes: salientes.splice(0) })
-      if (url.pathname === '/grupo' && post) return json(res, 200, await ordenDelGrupo(await leerJson(req)))
+      if (url.pathname === '/grupo' && post) {
+        // en el grupo del equipo: preguntas sobre el panel (ventas, visitas, inventario…) u órdenes sobre un pedido
+        const b = await leerJson(req)
+        const c = !b.codigo && E.CONSULTAS_GRUPO !== '0' ? entender(b.texto) : null
+        if (c) {
+          const respuesta = await consultaPanel(c, { db, tasa: tasaBCV }).catch((e) => { log('consulta del grupo:', e.message); return '⚠️ No pude leer el panel ahora mismo. Intenta en un momento.' })
+          if (respuesta) { log(`grupo: consulta «${c.tipo}»`); return json(res, 200, { respuesta }) }
+        }
+        return json(res, 200, await ordenDelGrupo(b))
+      }
       if (url.pathname === '/humano' && post) {
         // alguien del equipo escribió desde el teléfono: el bot se calla en esa conversación 12 horas
         const b = await leerJson(req)
