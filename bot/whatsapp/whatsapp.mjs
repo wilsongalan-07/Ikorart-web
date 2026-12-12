@@ -15,8 +15,8 @@
 //   · El catálogo va con su tarjeta de enlace («Ver catálogo», se abre la web al tocarla) y cada ramo con su
 //     foto. Los botones de verdad solo existen en la API oficial de Meta; aquí el menú va numerado.
 //   · Los avisos para el equipo (comandas nuevas, pagos, cambios de estado de los pedidos, «quiero hablar
-//     con una persona»…) van al grupo de registro del equipo (WA_GRUPO_REGISTRO, por defecto «Bot Registro
-//     Ikorart»; el número del negocio tiene que estar en el grupo). En ese grupo el bot solo escribe: no lee
+//     con una persona»…) van al grupo de registro del equipo (WA_GRUPO_REGISTRO: el enlace de invitación del
+//     grupo, o su nombre; por defecto «Bot Registro Ikorart»). Con el enlace, si el número no está, entra solo. En ese grupo el bot solo escribe: no lee
 //     ni contesta nada. Si no encuentra el grupo, los avisos llegan al chat «Tú» del número del negocio.
 //
 // Uso:
@@ -45,7 +45,7 @@ const C = {
   pausaHumano: Number(E.PAUSA_HUMANO_H || 12) * 3600e3,
   fotos: (E.WA_FOTOS || '/var/www/ikorart/actual/bot').replace(/\/+$/, ''),   // fotos de los ramos (public/bot)
   avisos: E.WA_AVISOS !== '0',                         // avisos para el equipo
-  grupo: E.WA_GRUPO_REGISTRO ?? 'Bot Registro Ikorart', // grupo donde van los avisos ('' = chat «Tú»)
+  grupo: E.WA_GRUPO_REGISTRO ?? 'Bot Registro Ikorart', // enlace o nombre del grupo de los avisos ('' = chat «Tú»)
 }
 const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 const log = (...a) => console.log(new Date().toISOString(), '[whatsapp]', ...a)
@@ -193,17 +193,33 @@ export function crearConector(sock, { propio = () => '' } = {}) {
 
   // avisos para el equipo → grupo de registro (o chat «Tú» del número del negocio si no está)
   let grupo = { jid: '', t: 0 }
+  // WA_GRUPO_REGISTRO puede ser el enlace de invitación del grupo (chat.whatsapp.com/…) o su nombre
+  const codigoInvitacion = (v) => (String(v).match(/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,})/) || String(v).trim().match(/^([A-Za-z0-9]{20,})$/) || [])[1] || ''
+  async function buscarGrupo() {
+    const codigo = codigoInvitacion(C.grupo)
+    if (codigo) {
+      const info = await sock.groupGetInviteInfo(codigo)           // no entra al grupo: solo lee a cuál apunta
+      if (!info?.id) throw new Error('el enlace del grupo no es válido o lo cambiaron')
+      const soyMiembro = await sock.groupMetadata(info.id).then(() => true, () => false)
+      if (!soyMiembro) { log(`entrando al grupo «${info.subject}» con el enlace`); await sock.groupAcceptInvite(codigo) }
+      return { id: info.id, subject: info.subject }
+    }
+    const todos = Object.values((await sock.groupFetchAllParticipating()) || {})
+    const g = todos.find((x) => simple(x.subject) === simple(C.grupo))
+    if (!g) log(`no encontré el grupo «${C.grupo}». Grupos de este número: ${todos.map((x) => `«${x.subject}»`).join(', ') || 'ninguno'}`)
+    return g || null
+  }
   async function destino() {
     if (!C.grupo) return propio()
-    // se busca por nombre una vez cada 6 h si lo encontró, o cada 10 min si todavía no
+    // se busca una vez cada 6 h si lo encontró, o cada 10 min si todavía no
     if (Date.now() - grupo.t > (grupo.jid ? 6 * 3600e3 : 10 * 60000)) {
       grupo.t = Date.now()
       try {
-        const todos = await sock.groupFetchAllParticipating()
-        const g = Object.values(todos || {}).find((x) => simple(x.subject) === simple(C.grupo))
-        if (g?.id !== grupo.jid) log(g ? `avisos al grupo «${g.subject}»` : `no encontré el grupo «${C.grupo}»: los avisos van al chat «Tú»`)
+        const g = await buscarGrupo()
+        if (g && g.id !== grupo.jid) log(`avisos al grupo «${g.subject}»`)
+        if (!g && !grupo.jid) log('los avisos van al chat «Tú» mientras tanto')
         grupo.jid = g?.id || ''
-      } catch (e) { log('grupos:', e.message) }
+      } catch (e) { log('grupo de registro:', e.message) }
     }
     return grupo.jid || propio()
   }
@@ -222,7 +238,7 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     } catch (e) { log('avisos:', e.message) } finally { enviandoAvisos = false }
   }
 
-  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar, avisosAhora }
+  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar, avisosAhora, destino }
 }
 
 /* ------------------------------------------------------------------ conexión */
@@ -281,6 +297,7 @@ async function conectar({ vincular = false, numero = '' } = {}) {
             await dormir(4000); fin = true; sock.end(undefined); return terminar(0)
           }
           await latido()
+          setTimeout(() => conector?.destino().catch(() => {}), 5000)   // busca el grupo de registro al conectarse
         }
         if (u.connection === 'close' && !fin) {
           e.conectado = false

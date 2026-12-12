@@ -19,6 +19,7 @@
 #   bash bot-vps.sh desvincular RED    cierra la sesión de whatsapp o instagram en este servidor
 #   bash bot-vps.sh proxy-instagram    pone (o quita) un proxy para Instagram
 #   bash bot-vps.sh probar "hola" "1"  le escribe al bot sin pasar por las redes (cada texto, un mensaje)
+#   bash bot-vps.sh grupo              grupo de WhatsApp donde llegan comandas, pagos y pedidos (pega el enlace)
 #   bash bot-vps.sh estado             cómo está el bot, los conectores, la tasa y la memoria
 #   bash bot-vps.sh registro           últimas líneas del registro
 #   bash bot-vps.sh quitar-swap        quita la memoria de reserva que se creó para la IA (opcional)
@@ -313,6 +314,19 @@ for texto in sys.argv[2:]:
 PY
 }
 
+grupo() {
+  paso "Grupo de registro de WhatsApp"
+  dice "Pega el enlace de invitación del grupo (WhatsApp → el grupo → Invitar con enlace → Copiar)."
+  dice "También sirve el nombre exacto del grupo. Vacío = los avisos van al chat «Tú»."
+  local v; read -r -p "   Enlace o nombre: " v
+  v=$(printf '%s' "$v" | tr -d '\r' | sed 's/^ *//; s/ *$//')
+  env_pon WA_GRUPO_REGISTRO "$v" "$ENV"
+  systemctl restart ikorart-bot-whatsapp
+  dice "Guardado. Buscando el grupo (unos 20 segundos)…"
+  sleep 20
+  journalctl -u ikorart-bot-whatsapp --since "-40s" --no-pager -o cat | grep -iE 'grupo|avisos|conectado' | sed 's/^/   /' || true
+}
+
 estado() {
   local u
   for u in ikorart-bot ikorart-bot-whatsapp ikorart-bot-instagram; do printf '== %-24s %s\n' "$u" "$(systemctl is-active "$u" || true)"; done
@@ -335,6 +349,7 @@ case "$orden" in
   desvincular)     desvincular "${2:-}" ;;
   proxy-instagram) proxy_instagram ;;
   probar)          shift; probar "$@" ;;
+  grupo)           grupo ;;
   estado)          estado ;;
   registro)        journalctl -u ikorart-bot -u ikorart-bot-whatsapp -u ikorart-bot-instagram -n 80 --no-pager ;;
   quitar-ia)       quitar_ia ;;
