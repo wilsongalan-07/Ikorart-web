@@ -145,6 +145,16 @@ a { color: inherit; }
 .rs-head .ln { display: block; overflow: hidden; padding-bottom: 0.06em; }
 .rs-head .li { display: inline-block; }
 .rs-head em { font-style: italic; color: var(--ik-champ); }
+/* la invitación bajo el título: más pequeña, como quien lo dice en voz baja */
+.rs-sub {
+  margin: clamp(14px, 1.6vw, 22px) 0 0;
+  font-family: var(--rs-serif);
+  font-size: clamp(22px, 2.3vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--rs-cream-soft);
+}
+.rs-sub::before { content: ''; display: inline-block; width: 1.6em; height: 1px; margin-right: 0.45em; vertical-align: 0.3em; background: currentColor; opacity: 0.6; }
 
 /* ------------------------------------------------------------- buttons */
 .ik-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(20px, 2.6vw, 34px); pointer-events: auto; }
@@ -804,6 +814,7 @@ a:hover > .ik-red { opacity: 1; transform: translateY(-1px); }
   .rs-kicker img { height: 36px; }
   .rs-head { top: 84px; transform: none; right: 20px; }
   .rs-head h1 { font-size: clamp(40px, 12.5vw, 60px); }
+  .rs-sub { font-size: clamp(20px, 6vw, 26px); margin-top: 12px; }
   .rs-head .ik-cta { gap: 8px; }
   .rs-head .ik-btn { padding: 0 14px; letter-spacing: 0.12em; }
   .rs-count { top: auto; bottom: 150px; right: 20px; transform: none; }

@@ -25,7 +25,6 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   const flowerRef = useRef<WordFlower | null>(null)
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [count, setCount] = useState(0) // palabras en la flor: una por cada pedido y cada cliente que escribe
 
   /* ------------------------------------------------------------ engine */
   useEffect(() => {
@@ -70,10 +69,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
       // la flor ya está hecha; cada pedido y cada cliente que escribe le suma una palabra (los visitantes no escriben)
       flower.setGrowth(1, false)
       flower.resize(stage.clientWidth, stage.clientHeight)
-      desconectar = escucharJardin({
-        estado: (e) => setCount(e.semillas + e.crecidas.reduce((n, c) => n + c.semillas, 0)),
-        palabras: (textos) => flower.plantMany(textos),
-      })
+      desconectar = escucharJardin({ palabras: (textos) => flower.plantMany(textos) })
       setStatus('ready')
       ro = new ResizeObserver(() => flower.resize(stage.clientWidth, stage.clientHeight))
       ro.observe(stage)
@@ -149,7 +145,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         const cargando = document.documentElement.classList.contains('ik-cargando')
         const intro = gsap.timeline({ defaults: { ease: 'expo.out' }, delay: cargando ? 0.15 : 0.2, paused: cargando })
           .from('.rs-head .li', { yPercent: 110, duration: 1.6, stagger: 0.1 }, 0.1)
-          .from('.rs-kicker, .ik-cta, .rs-count__n, .rs-semilla, .rs-hint__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.08 }, 0.8)
+          .from('.rs-kicker, .rs-sub, .ik-cta, .rs-hint__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.08 }, 0.8)
         if (cargando) window.addEventListener('ik:listo', () => intro.play(), { once: true })
       }
 
@@ -168,8 +164,6 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
       tl.to(story, { p: 1, duration: F, onUpdate: () => apply(story.p) }, 0)
         .to('.rs-hint', { opacity: 0, duration: 0.05 }, 0)
         .to('.rs-head', { autoAlpha: 0, y: -30, duration: 0.12 * F }, 0.38 * F)
-        .to('.rs-count, .rs-semilla', { opacity: 0, duration: 0.08 * F }, 0.5 * F)
-        .fromTo('.rs-outro', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.86 * F)
         .to({}, { duration: 1 - F }, F)
 
       ScrollTrigger.create({
@@ -215,6 +209,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
             <span className="ln"><span className="li">dicen lo que</span></span>
             <span className="ln"><span className="li"><em>sientes.</em></span></span>
           </h1>
+          <p className="rs-sub">Ahora, elige cómo decirlo <em>tú</em>.</p>
           <div className="ik-cta">
             <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
               Ver catálogo <Flecha dir="e" />
@@ -224,18 +219,6 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
               Pedir por WhatsApp <Flecha />
             </a>
           </div>
-        </div>
-
-        <p className="rs-count" aria-live="polite">
-          <span className="rs-count__n">{String(count).padStart(4, '0')}</span>
-          <span>palabras en flor</span>
-        </p>
-
-        <div className="rs-outro">
-          <p>Cada palabra aquí es algo que alguien quiso decir con flores.</p>
-          <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
-            Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
-          </a>
         </div>
 
         <div className="rs-hint" aria-hidden="true">
