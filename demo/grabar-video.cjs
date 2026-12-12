@@ -1,5 +1,7 @@
 // Records a presentation video of the Ikorart page: features, scrolling, and the Zelle → WhatsApp flow.
 const { chromium } = require('playwright');
+// correo de Zelle que aparece en el video: ZELLE_CORREO=tu@correo node grabar-video.cjs (o grabar-reels.cjs)
+const ZELLE_CORREO = process.env.ZELLE_CORREO || 'correo-zelle@ejemplo.com';
 const path = require('path');
 const OUT = path.join(__dirname, 'raw');
 const S = 1.5, W = 1920, H = 1080;
@@ -168,7 +170,7 @@ const OVERLAY = `
 
   mark('copy')
   // 8. Zelle step 1: copy the email
-  await cap('Pago con Zelle · Paso 1', 'Copia el correo Zelle: ikorart@outlook.com');
+  await cap('Pago con Zelle · Paso 1', `Copia el correo Zelle: ${ZELLE_CORREO}`);
   await zoomOn('.ik-dato:first-child', 2.1);
   await click('.ik-dato:first-child .ik-copy', 800);
   ev('chime');
@@ -183,7 +185,7 @@ const OVERLAY = `
     <h3>Envía el pago desde tu banco</h3>
     <p>Abre la app de tu banco en EE. UU., entra en Zelle y agrega el correo copiado.</p>
     <div style="margin-top:20px">
-      <div class="row"><span>Correo Zelle</span><span>ikorart@outlook.com</span></div>
+      <div class="row"><span>Correo Zelle</span><span>${ZELLE_CORREO}</span></div>
       <div class="row"><span>Titular</span><span>Ikorart</span></div>
       <div class="row"><span>Monto</span><span>El acordado por WhatsApp (USD)</span></div>
     </div>`);

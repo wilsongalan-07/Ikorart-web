@@ -2,6 +2,8 @@
 // Records the Ikorart page in its mobile layout at 1080x1920 (540x960 CSS at 2x) for Instagram Reels.
 // Frames come from the CDP screencast and are written to a constant 30 fps video in real time.
 const { chromium } = require('playwright');
+// correo de Zelle que aparece en el video: ZELLE_CORREO=tu@correo node grabar-video.cjs (o grabar-reels.cjs)
+const ZELLE_CORREO = process.env.ZELLE_CORREO || 'correo-zelle@ejemplo.com';
 const { spawn } = require('child_process');
 const path = require('path');
 const DIR = __dirname;
@@ -172,7 +174,7 @@ const OVERLAY = `
   await click('#tab-zelle', 500); await wait(1100);
 
   mark('copy');
-  await cap('Pago con Zelle · Paso 1', 'Copia el correo Zelle: ikorart@outlook.com');
+  await cap('Pago con Zelle · Paso 1', `Copia el correo Zelle: ${ZELLE_CORREO}`);
   await zoomOn('.ik-dato:first-child', 1.7);
   await click('.ik-dato:first-child .ik-copy', 800);
   ev('chime');
@@ -186,7 +188,7 @@ const OVERLAY = `
     <h3>Envía el pago desde tu banco</h3>
     <p>Abre la app de tu banco en EE. UU., entra en Zelle y agrega el correo copiado.</p>
     <div style="margin-top:18px">
-      <div class="row"><span>Correo Zelle</span><span>ikorart@outlook.com</span></div>
+      <div class="row"><span>Correo Zelle</span><span>${ZELLE_CORREO}</span></div>
       <div class="row"><span>Titular</span><span>Ikorart</span></div>
       <div class="row"><span>Monto</span><span>El acordado (USD)</span></div>
     </div>`);

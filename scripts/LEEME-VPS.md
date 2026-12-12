@@ -16,8 +16,8 @@ Todo lo del servidor está en esta carpeta. Ninguna clave ni contraseña va en e
 3. Si quieres avisos de Let's Encrypt, pon tu correo en `CERTBOT_EMAIL=`; es opcional.
 4. En el panel de Contabo cambia la contraseña de root.
 5. **DNS** (donde compraste ikorart.com):
-   - `A  @    85.208.159.174`
-   - `A  www  85.208.159.174`
+   - `A  @    IP-DEL-VPS`
+   - `A  www  IP-DEL-VPS`
    - Borra los registros de GitHub Pages: los `A` 185.199.108–111.153, los `AAAA` 2606:50c0:… y el `CNAME www → wilsongalan-07.github.io`.
 
 ## 2. Reinstalar
@@ -26,7 +26,7 @@ Contabo → tu VPS → Reinstall → Ubuntu 24.04 → pega el contenido de `clou
 
 Tarda unos 10 minutos. El registro queda en `/var/log/ikorart/setup.log`.
 
-Si el DNS aún no apuntaba al servidor, la web se ve por `http://85.208.159.174/`. Cuando el DNS propague, entra por SSH y ejecuta:
+Si el DNS aún no apuntaba al servidor, la web se ve por `http://IP-DEL-VPS/`. Cuando el DNS propague, entra por SSH y ejecuta:
 
 ```
 bash /root/ikorart-scripts/setup.sh
@@ -40,10 +40,10 @@ En GitHub: Ikorart-web → Settings → Secrets and variables → Actions.
 
 **Secrets:**
 - `VPS_DEPLOY_KEY`: en el servidor ejecuta `cat /etc/ikorart/deploy_key` y copia todo, incluidas las líneas BEGIN y END. No la pegues en ningún chat.
-- `VPS_KNOWN_HOSTS`: la línea que imprime `setup.sh` al final, la que empieza con `85.208.159.174 ssh-ed25519`.
+- `VPS_KNOWN_HOSTS`: la línea que imprime `setup.sh` al final, la que empieza con `IP-DEL-VPS ssh-ed25519`.
 
 **Variables:**
-- `VPS_HOST` = `85.208.159.174`
+- `VPS_HOST` = `IP-DEL-VPS`
 - `PUBLICAR_EN_VPS` = `true`. Esto apaga GitHub Pages y enciende la publicación en el VPS.
 
 La clave de despliegue solo sirve para `publicar`, `volver` o `estado`. No abre una terminal.
@@ -120,7 +120,7 @@ servidor (tu IP pasa a ser la del VPS). Hay tres formas de conectarse:
 |---|---|---|
 | iPhone / iPad (Ajustes → General → VPN y gestión de dispositivos → VPN) | IKEv2 | Servidor `ikorart.com`, ID remoto `ikorart.com`, ID local vacío, autenticación «Nombre de usuario» |
 | Android (Ajustes → Conexiones → Más ajustes → VPN) | IKEv2/IPSec MSCHAPv2 | Servidor `ikorart.com`, identificador IPSec `ikorart.com`, certificados del sistema |
-| HTTP Injector / apps de túnel SSH | SSH | Host `85.208.159.174`, puerto `22` |
+| HTTP Injector / apps de túnel SSH | SSH | Host `IP-DEL-VPS`, puerto `22` |
 | App WireGuard | WireGuard | Código QR |
 
 El mismo **usuario y contraseña** sirve para IKEv2 y SSH. El script crea la contraseña (16 caracteres al
@@ -158,7 +158,7 @@ En ikorart.com, `/panel` da «página no encontrada». El panel habla con la bas
 dominio, y las fotos que subes siguen apareciendo en la web con la dirección de ikorart.com.
 
 Para activarlo:
-1. En el DNS del dominio, añade un registro **A**: nombre `panel`, valor `85.208.159.174`.
+1. En el DNS del dominio, añade un registro **A**: nombre `panel`, valor `IP-DEL-VPS`.
 2. Cuando se propague (`getent hosts panel.ikorart.com` muestra la IP), ejecuta en el VPS:
    `cd /opt/ikorart && sudo -u ikorart git fetch -q origin main && sudo -u ikorart git reset -q --hard origin/main && bash scripts/setup.sh`
    El script añade panel.ikorart.com al certificado HTTPS y crea su configuración.
