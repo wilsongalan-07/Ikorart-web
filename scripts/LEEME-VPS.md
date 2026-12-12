@@ -309,3 +309,15 @@ inicio y en Panel → Jardín) y nace otra. Cada 12 flores forman un ramo: un nu
 La meta, las flores por ramo y las palabras (sembrar a mano o borrar una) se cambian en **Panel → Jardín**.
 Las palabras no llevan datos de clientes: de un pedido se siembra el nombre del ramo; de un mensaje, una
 palabra cálida al azar.
+
+## Ver los recursos de la VPS
+
+Panel de colores con CPU, memoria, disco (y qué carpetas ocupan más), red,
+servicios de Ikorart, contenedores, tamaño de la base de datos y procesos.
+Solo lee, no cambia nada.
+
+```
+curl -fsSL https://raw.githubusercontent.com/wilsongalan-07/Ikorart-web/main/scripts/recursos.sh | sudo tee /usr/local/bin/recursos >/dev/null && sudo chmod +x /usr/local/bin/recursos
+sudo recursos        # una vez
+sudo recursos -w     # se actualiza cada 5 segundos (Ctrl+C para salir)
+```
