@@ -191,7 +191,7 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
                 </select>
               </label>
             </div>
-            <p className="pn-nota">Hora de Venezuela. {form.desde === form.hasta ? 'Misma hora en los dos: responde todo el día.' : `Responde de ${hora12(form.desde)} a ${hora12(form.hasta)}`}</p>
+            <p className="pn-nota">Hora de Venezuela. {form.desde === form.hasta ? 'Misma hora en los dos: responde todo el día.' : `Responde de ${hora12(form.desde)} a ${hora12(form.hasta)}. El resto del día WhatsApp sigue conectado y guarda los mensajes, sin responder ni marcarlos como leídos.`}</p>
             <label><span>Respuestas del equipo <i>(tienen prioridad sobre las de la web)</i></span>
               <textarea rows={7} maxLength={4000} value={form.conocimiento} placeholder={AYUDA}
                 onChange={(e) => setForm({ ...form, conocimiento: e.target.value })} />

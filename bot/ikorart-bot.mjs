@@ -343,6 +343,13 @@ export function crearServidor() {
         await confirmarEnvio(b)
         return json(res, 200, { ok: true })
       }
+      if (url.pathname === '/guardar' && post) {
+        // fuera de horario el conector no responde, pero lo que escriben los clientes queda guardado
+        const b = await leerJson(req)
+        if (!CANALES.includes(b.canal) || !b.cliente) return json(res, 400, { error: 'canal o cliente' })
+        for (const m of (b.mensajes || []).slice(0, 20)) if (m?.texto) await guardarMsg(b.canal, b.cliente, b.usuario, 'cliente', m.texto, m.mid)
+        return json(res, 200, { ok: true })
+      }
       if (url.pathname === '/avisos') return json(res, 200, { avisos: avisos.splice(0) })
       if (url.pathname === '/humano' && post) {
         // alguien del equipo escribió desde el teléfono: el bot se calla en esa conversación 12 horas

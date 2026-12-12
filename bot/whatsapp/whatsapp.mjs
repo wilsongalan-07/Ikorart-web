@@ -6,7 +6,8 @@
 // Meta. Es una conexión NO oficial (librería Baileys): WhatsApp puede bloquear números que se comporten
 // como robots, así que este conector va despacio a propósito:
 //   · Solo responde a quien le escribe, en chats privados (nunca grupos, estados ni canales) y nunca inicia.
-//   · Solo dentro del horario del panel. Fuera de él no lee, no marca como leído y no escribe nada.
+//   · Siempre conectado y guardando todo lo que escriben (se ve en el panel), pero solo RESPONDE dentro del
+//     horario del panel (p. ej. de 8 pm a 7 am). Fuera de él no marca como leído ni escribe nada.
 //   · Espera 2-4 s a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» 1-3 s
 //     y deja al menos 8 s entre respuestas (máximo 60 por hora en total): responde en unos 5-9 s.
 //   · No aparece «en línea» al conectarse (el teléfono sigue recibiendo notificaciones).
@@ -129,11 +130,14 @@ export function crearConector(sock, { propio = () => '' } = {}) {
           // lo escribió alguien del equipo desde el teléfono → el bot no se mete en esa conversación
           humanoHasta.set(cliente, Date.now() + C.pausaHumano)
           const p = pendientes.get(jid); if (p) { clearTimeout(p.timer); pendientes.delete(jid) }
-          if (await permitido()) await nucleo('/humano', { canal: 'whatsapp', cliente, texto, mid: m.key.id }).catch((e) => log(e.message))
+          await nucleo('/humano', { canal: 'whatsapp', cliente, texto, mid: m.key.id }).catch((e) => log(e.message))
           continue
         }
         if (type !== 'notify') continue
-        if (!(await permitido())) continue                         // fuera de horario: ni se lee ni se guarda
+        if (!(await permitido())) {                                 // fuera de horario: se guarda, sin responder ni marcar leído
+          await nucleo('/guardar', { canal: 'whatsapp', cliente, usuario: m.pushName || null, mensajes: [{ texto, mid: m.key.id }] }).catch((e) => log(e.message))
+          continue
+        }
         if ((humanoHasta.get(cliente) || 0) > Date.now()) continue
         const p = pendientes.get(jid) || { cliente, mensajes: [], version: 0 }
         p.usuario = m.pushName || p.usuario || null
