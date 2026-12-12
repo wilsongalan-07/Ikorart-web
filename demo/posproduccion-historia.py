@@ -17,8 +17,8 @@ TARGET = {
     'hola': 3.2, 'bienvenida': 4.6, 'portada': 3.4, 'flor': 7.2, 'casa': 3.0,
     'catalogo': 5.0, 'granate': 2.8, 'ficha': 4.2, 'preguntas': 3.8,
     'pagos': 4.4, 'calc': 3.4, 'form': 4.4, 'tarjeta': 4.4, 'entrega': 4.4, 'total': 4.2,
-    'wa-pedido': 4.0, 'orden': 5.0, 'agente': 3.8, 'camino': 5.4, 'llego': 3.8, 'resena-wa': 4.8,
-    'resenas': 4.4, 'resena-texto': 6.4, 'vuelta': 5.6, 'palabra': 99, 'fin': 4.3,
+    'wa-pedido': 4.0, 'orden': 5.0, 'agente': 3.8, 'camino': 5.4, 'llego': 3.8, 'resena-wa': 5.6,
+    'resenas': 5.2, 'resena-texto': 9.0, 'vuelta': 5.6, 'palabra': 99, 'fin': 4.3,
 }
 
 # versión corta para Reels (python3 demo/posproduccion-historia.py --60): mismas tomas, más ritmo;
@@ -26,11 +26,11 @@ TARGET = {
 CORTO = '--60' in sys.argv
 if CORTO:
     TARGET = {
-        'hola': 2.2, 'bienvenida': 3.0, 'portada': 2.0, 'flor': 4.0, 'casa': 0,
-        'catalogo': 2.6, 'granate': 1.8, 'ficha': 2.2, 'preguntas': 0,
-        'pagos': 2.4, 'calc': 0, 'form': 2.0, 'tarjeta': 2.6, 'entrega': 2.2, 'total': 2.4,
-        'wa-pedido': 2.0, 'orden': 2.8, 'agente': 2.0, 'camino': 2.6, 'llego': 1.8, 'resena-wa': 2.6,
-        'resenas': 1.8, 'resena-texto': 2.8, 'vuelta': 2.0, 'palabra': 6.0, 'fin': 3.0,
+        'hola': 2.2, 'bienvenida': 3.0, 'portada': 2.0, 'flor': 3.2, 'casa': 0,
+        'catalogo': 2.2, 'granate': 1.8, 'ficha': 2.2, 'preguntas': 0,
+        'pagos': 2.4, 'calc': 0, 'form': 2.0, 'tarjeta': 2.6, 'entrega': 1.8, 'total': 2.4,
+        'wa-pedido': 1.6, 'orden': 2.8, 'agente': 2.0, 'camino': 2.2, 'llego': 1.8, 'resena-wa': 3.6,
+        'resenas': 2.8, 'resena-texto': 5.5, 'vuelta': 2.0, 'palabra': 5.4, 'fin': 3.0,
     }
 SUF = '-60' if CORTO else ''
 
@@ -108,23 +108,16 @@ def lp(x, fc):
 
 def hp(x, fc): return x - lp(x, fc)
 
-# tecla mecánica «cremosa» (thock): cuerpo grave y redondo, clic apagado, poca cola
-def key_bank(n=14):
+# tecla suave: un toque corto, apagado y bajito (como el teclado del teléfono con poco volumen)
+def key_bank(n=12):
     out = []
     for j in range(n):
-        t = tt(0.11)
-        f0 = rng.uniform(150, 210)
-        body = np.sin(2 * np.pi * f0 * t * (1 + 0.6 * np.exp(-t / 0.01))) * np.exp(-t / 0.028)
-        knock = np.sin(2 * np.pi * rng.uniform(520, 700) * t) * np.exp(-t / 0.012) * 0.45
+        t = tt(0.045)
         n_ = rng.standard_normal(len(t))
-        click = lp(n_, rng.uniform(2200, 3000)) * np.exp(-t / 0.004) * 1.6
-        up = np.zeros(len(t))
-        u0 = int(rng.uniform(0.045, 0.06) * SR)
-        tu = t[: len(t) - u0]
-        up[u0:] = (lp(rng.standard_normal(len(tu)), 1800) * np.exp(-tu / 0.003) * 0.5 + np.sin(2 * np.pi * f0 * 1.3 * tu) * np.exp(-tu / 0.015) * 0.25)
-        s = body * 0.9 + knock + click + up
-        s *= np.minimum(1, t / 0.0006)
-        out.append((s / np.max(np.abs(s)) * 0.8).astype(np.float32))
+        tick = lp(lp(n_, rng.uniform(1400, 1900)), 2600) * np.exp(-t / 0.0045)
+        tono = np.sin(2 * np.pi * rng.uniform(700, 820) * t) * np.exp(-t / 0.007) * 0.35
+        s = (tick + tono) * np.minimum(1, t / 0.0015)          # ataque redondeado, sin chasquido
+        out.append((s / np.max(np.abs(s)) * 0.5).astype(np.float32))
     return out
 KEYS = key_bank()
 
@@ -180,9 +173,9 @@ def bloom():  # la flor recibe la palabra: acorde suave
 ultima_tecla = [-1.0]
 for typ, t, data in events:
     if typ == 'key':
-        if t - ultima_tecla[0] < 0.075: continue   # a mucha velocidad, no todas las teclas suenan
+        if t - ultima_tecla[0] < 0.09: continue   # a mucha velocidad, no todas las teclas suenan
         ultima_tecla[0] = t
-        place(KEYS[rng.integers(len(KEYS))], t, rng.uniform(0.42, 0.52), rng.uniform(-0.15, 0.15))
+        place(KEYS[rng.integers(len(KEYS))], t, rng.uniform(0.1, 0.13), rng.uniform(-0.1, 0.1))
     elif typ == 'click': place(tap(), t, 0.5, 0.05)
     elif typ == 'whoosh': place(whoosh(0.8), t - 0.05, 0.16)
     elif typ == 'pasa': place(whoosh(0.55), t - 0.25, 0.2)
@@ -243,7 +236,7 @@ with wave.open(HERE + f'audio-h{SUF}.wav', 'wb') as w:
 print('audio listo')
 
 # ------------------------------------------------------------------ 3. zooms, fundidos y salida
-zk = sorted((t, data['x'] * K, data['y'] * K, min(data['s'], 1.7)) for typ, t, data in events if typ == 'zoom')
+zk = [] if '--zoom' not in sys.argv else sorted((t, data['x'] * K, data['y'] * K, min(data['s'], 1.7)) for typ, t, data in events if typ == 'zoom')
 cortes = sorted(t for typ, t, _ in events if typ == 'pasa')
 
 def target_at(t):
