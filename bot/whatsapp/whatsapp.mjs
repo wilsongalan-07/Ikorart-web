@@ -323,7 +323,12 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     if (type !== 'notify' || !m.message || enviadosBot.has(m.key.id)) return
     const ts = Number(m.messageTimestamp || 0) * 1000
     if (ts && Date.now() - ts > C.edadMax) return
-    const texto = textoDe(m.message).slice(0, 500)
+    let texto = textoDe(m.message).slice(0, 500)
+    // el equipo también puede hablar en el grupo: una nota de voz se transcribe y se trata como texto (sin aviso)
+    if (normalizeMessageContent(m.message)?.audioMessage && vozLista()) {
+      const t = await transcribir(await bajarAudio(m, sock)).catch((e) => { log('nota de voz del grupo:', e.message); return null })
+      if (t) texto = t.slice(0, 500)
+    }
     if (!texto) return
     const ctx = normalizeMessageContent(m.message)?.extendedTextMessage?.contextInfo
     const codigo = ctx?.stanzaId ? avisoCodigo.get(ctx.stanzaId) || null : null

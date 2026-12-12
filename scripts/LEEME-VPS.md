@@ -274,7 +274,7 @@ tiene permiso para las visitas, corre `bash /opt/ikorart/scripts/negocio-vps.sh`
 «base» en español (cuantizado, unos 57 MB) y ffmpeg. Las notas de voz de los clientes se transcriben en el propio
 VPS, sin servicios de pago ni enviar el audio a nadie, y el bot responde al texto como si lo hubieran escrito.
 Si la nota tarda, el bot avisa «🎧 Estoy escuchando tu nota de voz». Si no está instalado, la nota se pasa al equipo
-como antes. Para apagarlo: `bash /opt/ikorart/scripts/voz-vps.sh quitar`. Mientras transcribe usa unos 500 MB de
+como antes. Para apagarlo: `bash /opt/ikorart/scripts/voz-vps.sh quitar`. En el grupo también se escuchan las notas del equipo: una nota de «pagado» o «cuánto es 35 dólares» se trata como si la hubieran escrito. Mientras transcribe usa unos 500 MB de
 memoria como máximo, por eso el conector de WhatsApp pasa a un límite de 700 MB.
 También contesta en el grupo lo que se le diría a un cliente: *precio del Granate*, *precios de rosas*,
 *catálogo*, *delivery a Mañongo*, *zonas de delivery*, *datos de pago*, *pásame el pago móvil*, *tasa*, *cuánto es
