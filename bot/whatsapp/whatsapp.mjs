@@ -30,10 +30,11 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import makeWASocket, {
-  Browsers, DisconnectReason, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup, isJidNewsletter,
+  Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup, isJidNewsletter,
   isLidUser, jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent, useMultiFileAuthState,
 } from 'baileys'
 import pino from 'pino'
+import { listo as vozLista, transcribir } from '../voz.mjs'
 
 const E = process.env
 const ESCALA = Number(E.ESCALA_TIEMPO || 1)      // solo para pruebas: acelera todas las esperas
@@ -50,9 +51,13 @@ const C = {
   fotos: (E.WA_FOTOS || '/var/www/ikorart/actual/bot').replace(/\/+$/, ''),   // fotos de los ramos (public/bot)
   avisos: E.WA_AVISOS !== '0',                         // avisos para el equipo
   grupo: E.WA_GRUPO_REGISTRO ?? 'Bot Registro Ikorart', // enlace o nombre del grupo de los avisos ('' = chat «Tú»)
+  avisoVozMs: Number(E.VOZ_AVISO_MS || 2500),          // si la nota tarda más que esto, avisa que la está escuchando
 }
 const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 const log = (...a) => console.log(new Date().toISOString(), '[whatsapp]', ...a)
+// Descarga el audio de un mensaje (cifrado por WhatsApp). Se puede cambiar en las pruebas.
+let bajarAudio = (m, s) => downloadMediaMessage(m, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: s.updateMediaMessage })
+export function _probarDescarga(fn) { bajarAudio = fn }
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms * ESCALA))
 export const azar = (a, b) => a + Math.random() * (b - a)
 
@@ -130,7 +135,8 @@ export function crearConector(sock, { propio = () => '' } = {}) {
         if (!esPrivado(jid) || !m.message) continue
         const ts = Number(m.messageTimestamp || 0) * 1000
         if (ts && Date.now() - ts > C.edadMax) continue           // mensajes viejos (al reconectar) no se contestan
-        const texto = textoDe(m.message).slice(0, 2000)
+        let texto = textoDe(m.message).slice(0, 2000)
+        if (!m.key.fromMe && normalizeMessageContent(m.message)?.audioMessage) texto = await notaDeVoz(m, jid, texto)
         if (!texto) continue
         const cliente = idCliente(m.key)
         if (m.key.fromMe) {
@@ -161,6 +167,24 @@ export function crearConector(sock, { propio = () => '' } = {}) {
         pendientes.set(jid, p)
       } catch (e) { log('mensaje:', e.message) }
     }
+  }
+
+  // Nota de voz → texto con el modelo de voz del servidor. Si tarda, avisa que la está escuchando (solo en el
+  // horario en que el bot responde). Si no se puede, se queda como antes: la pasa a una persona del equipo.
+  async function notaDeVoz(m, jid, respaldo) {
+    if (!vozLista()) return respaldo
+    const enHorario = await permitido().catch(() => false)
+    let aviso = null
+    if (enHorario) aviso = setTimeout(() => {
+      sock.sendMessage(jid, { text: '🎧 Estoy escuchando tu nota de voz, dame un momento 🌸', linkPreview: null })
+        .then((e) => { if (e?.key?.id) enviadosBot.add(e.key.id); return nucleo('/enviado', { canal: 'whatsapp', cliente: idCliente(m.key), texto: '🎧 Estoy escuchando tu nota de voz, dame un momento 🌸', mid: e?.key?.id, aparte: true }) })
+        .catch((e) => log('aviso de voz:', e.message))
+    }, C.avisoVozMs * ESCALA)
+    let texto = null
+    try { texto = await transcribir(await bajarAudio(m, sock)) }
+    catch (e) { log('nota de voz:', e.message) }
+    finally { clearTimeout(aviso) }
+    return texto ? `[transcrito de una nota de voz] ${texto}` : respaldo
   }
 
   async function procesar() {

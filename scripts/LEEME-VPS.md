@@ -269,6 +269,13 @@ entrado a la página?*, *inventario*, *¿cuántas rosas hay?*, *finanzas*, *pedi
 la pregunta, con emojis y barras. Por privado, con los clientes, nunca da esta información. Si dice que no
 tiene permiso para las visitas, corre `bash /opt/ikorart/scripts/negocio-vps.sh`. Para apagarlo:
 `CONSULTAS_GRUPO=0`.
+
+**Notas de voz (gratis, en el servidor):** `bash /opt/ikorart/scripts/voz-vps.sh` instala whisper.cpp con el modelo
+«base» en español (cuantizado, unos 57 MB) y ffmpeg. Las notas de voz de los clientes se transcriben en el propio
+VPS, sin servicios de pago ni enviar el audio a nadie, y el bot responde al texto como si lo hubieran escrito.
+Si la nota tarda, el bot avisa «🎧 Estoy escuchando tu nota de voz». Si no está instalado, la nota se pasa al equipo
+como antes. Para apagarlo: `bash /opt/ikorart/scripts/voz-vps.sh quitar`. Mientras transcribe usa unos 500 MB de
+memoria como máximo, por eso el conector de WhatsApp pasa a un límite de 700 MB.
 También contesta en el grupo lo que se le diría a un cliente: *precio del Granate*, *precios de rosas*,
 *catálogo*, *delivery a Mañongo*, *zonas de delivery*, *datos de pago*, *pásame el pago móvil*, *tasa*, *cuánto es
 25$ en bs*. **Calculadora:** *¿cuánto es 25$?*, *20$ + 3$*, *2 x 15$* responde el monto en bolívares a la

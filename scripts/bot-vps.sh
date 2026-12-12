@@ -173,13 +173,15 @@ ExecStart=/usr/bin/node $APP/bot/ikorart-bot.mjs
 Restart=always
 RestartSec=5
 MemoryMax=300M"
+  # con la voz (whisper.cpp, scripts/voz-vps.sh) el conector necesita más memoria mientras transcribe una nota
+  WA_MEM=400M; [ -x /opt/whisper.cpp/build/bin/whisper-cli ] && WA_MEM=700M
   # 3 = sin vincular o sesión cerrada: no insiste hasta que se vuelva a vincular
   unidad ikorart-bot-whatsapp "Ikorart: conector de WhatsApp del asistente" "Environment=WA_SESION=$ESTADO_DIR/whatsapp
 ExecStart=/usr/bin/node $APP/bot/whatsapp/whatsapp.mjs
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=3
-MemoryMax=400M"
+MemoryMax=$WA_MEM"
   unidad ikorart-bot-instagram "Ikorart: conector de Instagram del asistente" "Environment=IG_SESION=$ESTADO_DIR/instagram.json
 Environment=IG_ESTADO=$ESTADO_DIR/instagram-estado.json
 Environment=PYTHONDONTWRITEBYTECODE=1
