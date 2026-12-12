@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
-import { escucharJardin, type EstadoJardin } from './jardin'
+import { avance, escucharJardin, type EstadoJardin } from './jardin'
 import { CATALOGO_URL, Flecha } from './comun'
 import { registrar } from './metricas'
 import logoCrema from './assets/logo-crema.png'
@@ -199,8 +199,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     return () => clearTimeout(t)
   }, [estallo])
 
-  const meta = jardin?.meta ?? 500
-  const n = jardin?.semillas ?? 0
+  const pct = avance(jardin?.semillas ?? 0, jardin?.meta ?? 500)
 
   return (
     <section ref={trackRef} className="rs-track" data-status={status} aria-label="Ikorart — una flor hecha de palabras">
@@ -238,14 +237,14 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
         </div>
 
         <p className="rs-count">
-          <span className="rs-count__n">{String(n).padStart(3, '0')}<span className="rs-count__de">/{meta}</span></span>
-          <span>{jardin ? `palabras · flor nº ${jardin.flor}` : 'palabras'}</span>
+          <span className="rs-count__n">{pct.texto}</span>
+          <span>{jardin ? `de la flor nº ${jardin.flor}` : 'de la flor'}</span>
         </p>
 
         <div className="rs-outro">
-          <p>Cada palabra es alguien que nos escribió o eligió unas flores.</p>
+          <p>Cada gota de esta flor es alguien que nos escribió o eligió unas flores.</p>
           <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
-            Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
+            Ver catálogo <Flecha dir="e" />
           </a>
         </div>
 
@@ -253,10 +252,9 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
           <span className="rs-hint__in">Desliza para florecer</span>
         </div>
 
+        {/* solo aparece unos segundos cuando una flor se completa */}
         <p className="rs-semilla" aria-live="polite">
-          {estallo != null
-            ? <><em>La flor nº {estallo} se completó.</em> Ya está en <a href="#flores">Flores que crecieron</a> y una semilla nueva empieza a crecer.</>
-            : <>Esta flor crece con Ikorart: cada pedido y cada mensaje siembra una palabra. Con {meta} se abre y <a href="#flores">nace otra</a>.</>}
+          {estallo != null && <><em>La flor nº {estallo} floreció.</em> Mírala en <a href="#flores">Flores que crecieron</a>.</>}
         </p>
 
         {status === 'failed' && (

@@ -112,6 +112,13 @@ export function useJardin() {
   return e
 }
 
+/** Cuánto lleva la flor, sin decir cuántas palabras le faltan: «0 %», «0,6 %», «34 %». */
+export function avance(semillas: number, meta: number) {
+  const p = Math.min(100, (Math.max(0, semillas) / Math.max(1, meta)) * 100)
+  const t = p > 0 && p < 10 ? p.toLocaleString('es-VE', { maximumFractionDigits: 1 }) : String(Math.floor(p))
+  return { p, texto: `${t} %` }
+}
+
 export type Lugar = Crecida | 'creciendo' | null
 
 /** Flores agrupadas en ramos de `por_ramo` lugares; el último incluye la flor que está creciendo. */
