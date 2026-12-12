@@ -48,6 +48,26 @@ En GitHub: Ikorart-web → Settings → Secrets and variables → Actions.
 
 La clave de despliegue solo sirve para `publicar`, `volver` o `estado`. No abre una terminal.
 
+## Si el repositorio de GitHub es privado
+
+El servidor baja el código de GitHub. Con el repositorio privado necesita una **clave de solo lectura** (si no, `git`
+pregunta «Username for https://github.com» y se queda esperando). Una sola vez, como root:
+
+```bash
+sudo -u ikorart ssh-keygen -q -t ed25519 -N '' -C vps-lectura -f /home/ikorart/.ssh/github_lectura
+printf 'Host github.com\n  IdentityFile /home/ikorart/.ssh/github_lectura\n  IdentitiesOnly yes\n' | sudo -u ikorart tee -a /home/ikorart/.ssh/config >/dev/null
+sudo -u ikorart sh -c 'ssh-keyscan -t ed25519 github.com >> /home/ikorart/.ssh/known_hosts 2>/dev/null'
+cat /home/ikorart/.ssh/github_lectura.pub
+```
+
+En GitHub: Ikorart-web → Settings → **Deploy keys** → Add deploy key. Pega la línea que empieza con `ssh-ed25519`,
+**sin** marcar «Allow write access». Luego:
+
+```bash
+sudo -u ikorart git -C /opt/ikorart remote set-url origin git@github.com:wilsongalan-07/Ikorart-web.git
+sudo -u ikorart -H /usr/local/bin/ikorart-deploy publicar
+```
+
 ## Órdenes útiles en el servidor
 
 ```
