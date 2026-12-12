@@ -271,7 +271,9 @@ tiene permiso para las visitas, corre `bash /opt/ikorart/scripts/negocio-vps.sh`
 `CONSULTAS_GRUPO=0`.
 También contesta en el grupo lo que se le diría a un cliente: *precio del Granate*, *precios de rosas*,
 *catálogo*, *delivery a Mañongo*, *zonas de delivery*, *datos de pago*, *pásame el pago móvil*, *tasa*, *cuánto es
-25$ en bs*. Y con *mándame la comanda* manda la planilla de pedido (sin citar) para reenviársela a un cliente.
+25$ en bs*. **Calculadora:** *¿cuánto es 25$?*, *20$ + 3$*, *2 x 15$* responde el monto en bolívares a la
+tasa euro BCV del día (la misma fuente que usa con los clientes) junto con los datos del Pago Móvil y el monto;
+*1000 bs en $* calcula al revés. Y con *mándame la comanda* manda la planilla de pedido (sin citar) para reenviársela a un cliente.
 
 Lo más seguro es darle el **enlace de invitación** del grupo: `bash /opt/ikorart/scripts/bot-vps.sh grupo`
 y pegarlo (si el número del negocio no está en el grupo, entra solo con ese enlace). También sirve el

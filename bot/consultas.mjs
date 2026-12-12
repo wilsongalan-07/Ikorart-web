@@ -42,6 +42,8 @@ export function entender(texto, { ramos = [] } = {}) {
   const t = sinAcentos(texto).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (!t || t.length > 140) return null
   if (/#[a-z0-9]{4,8}\b/.test(t)) return null                       // trae un código: es una orden de pedido
+  const cuenta = calcular(texto)                                      // «¿cuánto es 25$?» → bolívares + Pago Móvil
+  if (cuenta) return { tipo: 'calculo', periodo: null, texto: t, cuenta }
   let tipo0 = TIPOS.find(([, re]) => re.test(t))?.[0]
   // «¿Granate?» o «bot granate»: el nombre de un ramo con pregunta o dirigido al bot
   if (!tipo0 && ramos.length && (/[?¿]/.test(texto) || /^(@?bot|@?asistente)\b/.test(t)) && ramosNombrados(t, ramos).length) tipo0 = 'precio'
@@ -125,7 +127,7 @@ const cobradosEntre = (db, d, h, campos = 'codigo,origen,ramo_nombre,cantidad,to
 
 /* ------------------------------------------------------------------ respuestas */
 export async function responder(c, ctx) {
-  const f = { ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes, comanda, pagos, tasa: tasaDia, delivery, precio }[c.tipo]
+  const f = { calculo, ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes, comanda, pagos, tasa: tasaDia, delivery, precio }[c.tipo]
   if (!f) return null
   try { return await f(c, ctx) }
   catch (e) {
@@ -151,7 +153,8 @@ function ayuda() {
     '*Lo mismo que le diría a un cliente*',
     '💐 *precio del Granate* · *precios de rosas* · *catálogo*',
     '🚚 *delivery a Mañongo* · *zonas de delivery*',
-    '💳 *datos de pago* · 💱 *tasa* · _cuánto es 25$ en bs_',
+    '💳 *datos de pago* · 💱 *tasa*',
+    '🧮 *¿cuánto es 25$?* · _20$ + 3$_ · _2 x 15$_ · _1000 bs en $_ → bolívares a la tasa del día + Pago Móvil',
     '📝 *mándame la comanda* — la planilla para reenviarle a un cliente',
     '',
     '↩️ _Para marcar un pedido, responde a su comanda con *pagado*, *preparando*, *en camino*, *entregado* o *cancelado*._',
@@ -537,5 +540,94 @@ async function comanda(c, { web }) {
     `💳 *Forma de pago:* ${pagosTxt}`,
     '',
     `Catálogo: ${String(d.sitio || '').replace(/\/+$/, '')}/catalogo`,
+  ])
+}
+
+/* ------------------------------------------------------------------ calculadora con la tasa euro BCV del día */
+const MONEDA_USD = /\$|€|\b(dolares?|dolar|usd|euros?|eur|divisas?|verdes|dls)\b/
+const MONEDA_BS = /\b(bs|bss|bolivares?|bolos?)\b/
+const PIDE_CUENTA = /\b(cuanto (es|son|seria|serian|sale|salen|da|dan|queda|quedan)|calcul\w*|convierte|convertir|cambia|pasa(me|r)? (a|en) (bs|bolivares|dolares|\$)|en (bs|bolivares|dolares)|a (bs|bolivares)|pago movil (de|por|para)|cobra(r|le)? \$?\d)\b/
+
+// «1.500,50» · «1,500» · «25.5» · «25,5» → número (en Venezuela la coma es el decimal)
+function numero(x) {
+  x = x.replace(/\s/g, '')
+  if (x.includes('.') && x.includes(',')) return Number(x.replace(/\./g, '').replace(',', '.'))
+  const sep = x.includes(',') ? ',' : x.includes('.') ? '.' : ''
+  if (!sep) return Number(x)
+  const partes = x.split(sep)
+  if (partes.length > 2 || (partes.length === 2 && partes[1].length === 3)) return Number(partes.join(''))   // miles
+  return Number(partes.join('.'))
+}
+
+// Una cuenta sencilla (+ − × ÷ y paréntesis), sin eval.
+function evaluar(expr) {
+  const tokens = expr.match(/\d[\d.,]*|[+\-*/()]/g)
+  if (!tokens) return null
+  let i = 0
+  const ver = () => tokens[i]
+  function factor() {
+    const t = tokens[i++]
+    if (t === '(') { const v = suma(); if (tokens[i++] !== ')') throw new Error('paréntesis'); return v }
+    if (t === '-') return -factor()
+    if (t && /^\d/.test(t)) { const v = numero(t); if (!Number.isFinite(v)) throw new Error('número'); return v }
+    throw new Error('cuenta')
+  }
+  function producto() {
+    let v = factor()
+    while (ver() === '*' || ver() === '/') { const op = tokens[i++]; const w = factor(); v = op === '*' ? v * w : v / w }
+    return v
+  }
+  function suma() {
+    let v = producto()
+    while (ver() === '+' || ver() === '-') { const op = tokens[i++]; const w = producto(); v = op === '+' ? v + w : v - w }
+    return v
+  }
+  try { const v = suma(); return i === tokens.length && Number.isFinite(v) ? v : null } catch { return null }
+}
+
+export function calcular(texto) {
+  const s = sinAcentos(texto).replace(/[¿?¡!]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!/\d/.test(s) || s.length > 120) return null
+  if (/\b\d{1,2} ?(am|pm|de la (manana|tarde|noche))\b|\b\d{1,2}:\d{2}\b/.test(s)) return null   // una hora, no un monto
+  const soloCuenta = s.replace(new RegExp(MONEDA_USD.source, 'g'), ' ').replace(/\b(x|por|mas|menos|entre)\b|×|÷/g, ' ').replace(/[\d.,\s+\-*/()]/g, '') === ''
+  const conMoneda = MONEDA_USD.test(s) || MONEDA_BS.test(s)
+  const aDivisa = /\b(en|a) (\$|dolares?|usd|divisas?|euros?)/.test(s)
+  if (!(PIDE_CUENTA.test(s) || aDivisa || (soloCuenta && MONEDA_USD.test(s)))) return null
+  if (!conMoneda && !/\bcuanto (es|son|seria|serian)\b|\bcalcul|\bpago movil/.test(s)) return null
+  // de bolívares a dólares solo si el monto viene en Bs y no hay dólares en la cuenta
+  const aUsd = /\d ?(bs|bss|bolivares?|bolos?)\b|\b(bs|bss)\.? ?\d/.test(s) && (aDivisa || !/\$|€|\d ?(dolares?|usd|euros?|divisas?)\b/.test(s))
+  const limpio = s
+    .replace(new RegExp(MONEDA_USD.source, 'g'), ' ').replace(new RegExp(MONEDA_BS.source, 'g'), ' ')
+    .replace(/(\d)\s*(x|×|por)\s*(?=\d|\()/g, '$1*').replace(/\b(mas)\b/g, '+').replace(/\b(menos)\b/g, '-').replace(/\b(entre)\b|÷/g, '/')
+  const trozos = limpio.match(/[(\-]*\d[\d.,]*(?:\s*[+\-*/]\s*\(*\s*\d[\d.,]*\)*)*\)*/g)
+  if (!trozos) return null
+  const expr = trozos.sort((a, b) => b.length - a.length)[0].trim()
+  const valor = evaluar(expr)
+  if (!valor || valor <= 0 || valor > 1e9) return null
+  return { valor, aUsd, expr: /[+\-*/]/.test(expr.replace(/^-/, '')) ? expr.replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/([+\-])/g, ' $1 ').replace(/\s+/g, ' ') : null }
+}
+
+async function calculo(c, { tasa, web }) {
+  const [t, { d }] = await Promise.all([tasa().catch(() => null), web()])
+  if (!t?.valor) return '💱 Ahora no logro consultar la tasa euro del BCV para calcular. Intenta en unos minutos.'
+  const { valor, aUsd, expr } = c.cuenta
+  const fecha = t.fecha ? ` · ${diaCorto(diaDe(t.fecha))}` : ''
+  if (aUsd) {
+    return junto([
+      expr ? `🧮 _${expr}_` : null,
+      `💱 *${bs(valor)} = ${usd(valor / t.valor)}*`,
+      `_Tasa euro BCV${fecha}: Bs ${n2(t.valor)}_`,
+    ])
+  }
+  const montoBs = Math.round(valor * t.valor * 100) / 100
+  const pm = (d.pagos || []).find((p) => p.id === 'bolivares')
+  return junto([
+    expr ? `🧮 _${expr} = ${usd(valor)}_` : null,
+    `💱 *${usd(valor)} = ${bs(montoBs)}*`,
+    `_Tasa euro BCV${fecha}: Bs ${n2(t.valor)}_`,
+    '',
+    pm?.datos?.length ? '*📱 Pago Móvil*' : null,
+    ...(pm?.datos || []).map((x) => `${x.etiqueta}: ${x.valor}`),
+    pm?.datos?.length ? `💵 *Monto: ${bs(montoBs)}*` : null,
   ])
 }
