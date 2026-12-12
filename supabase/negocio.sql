@@ -500,7 +500,18 @@ drop policy if exists "ver flores" on public.flores;
 create policy "ver flores" on public.flores for select to anon using (true);
 
 revoke all on function public.jardin_plantar(text, text), public.pedido_descontar(public.pedidos),
-  public.pedido_devolver(bigint, text), public.pedido_desde_comanda(jsonb) from public, anon, authenticated;
+  public.pedido_devolver(bigint, text), public.pedido_desde_comanda(jsonb), public.ajuste_int(text, int)
+  from public, anon, authenticated;
+
+-- El jardín de palabras viejo (tabla dedicatorias) ya no se usa en la web: nadie de fuera puede escribir en él.
+-- Antes cualquiera podía llenarlo hasta 1000 palabras y vaciarlo.
+do $$ begin
+  if to_regclass('public.dedicatorias') is not null then
+    drop policy if exists "sembrar dedicatorias" on public.dedicatorias;
+    drop policy if exists "leer dedicatorias" on public.dedicatorias;
+    revoke insert, select on public.dedicatorias from anon;
+  end if;
+end $$;
 grant execute on function public.jardin_estado() to anon, authenticated;
 grant execute on function public.jardin_sembrar(text), public.jardin_cambiar_meta(int, int) to authenticated;
 grant execute on function public.codigo_pedido(), public.hoy_vzla(), public.texto_normal(text) to authenticated;

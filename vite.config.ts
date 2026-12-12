@@ -103,23 +103,9 @@ const CARGA: Record<string, Carga> = {
 }
 const cargaDe = (pagina: string): Carga => CARGA[pagina] ?? { frase: FRASE }
 
-const cargaJs = ({ siempre = false, esperar = '', min = 1500, max = 3000 }: Carga) => `(function () {
-  var d = document.documentElement, k = 'ikorart:carga';
-  try { if (sessionStorage.getItem(k) && !${siempre}) return; sessionStorage.setItem(k, '1'); } catch (e) { return; }
-  d.classList.add('ik-cargando');
-  var t0 = Date.now(), r = matchMedia('(prefers-reduced-motion: reduce)').matches, min = r ? 500 : ${min}, hecho = false;
-  var falta = ${esperar ? 2 : 1};
-  function fin() {
-    if (hecho) return; hecho = true;
-    d.classList.add('ik-carga-sale');
-    window.dispatchEvent(new Event('ik:listo'));
-    setTimeout(function () { d.classList.remove('ik-cargando', 'ik-carga-sale'); var el = document.getElementById('ik-carga'); if (el) el.remove(); }, r ? 260 : 860);
-  }
-  function listo() { if (--falta > 0) return; setTimeout(fin, Math.max(0, min - (Date.now() - t0))); }
-  ${esperar ? `addEventListener('${esperar}', listo, { once: true });` : ''}
-  if (document.readyState === 'complete') listo(); else addEventListener('load', listo);
-  setTimeout(fin, ${max});
-})();`
+// el código de la pantalla de carga vive en public/carga.js (sin scripts en línea: lo exige la política de seguridad)
+const cargaScript = ({ siempre = false, esperar = '', min = 1500, max = 3000 }: Carga) =>
+  `<script src="/carga.js"${siempre ? ' data-siempre="1"' : ''}${esperar ? ` data-esperar="${esperar}"` : ''} data-min="${min}" data-max="${max}"></script>`
 
 const cargaHtml = (frase: string) => `
     <div id="ik-carga" aria-hidden="true">
@@ -142,7 +128,7 @@ function cabeza(): Plugin {
         const nombre = ctx.filename.split(/[\\/]/).pop()!.replace(/\.html$/, '')
         const publica = PUBLICAS.includes(nombre)
         const estilo = `    <style>${TRANSICION}${publica ? CARGA_CSS : ''}\n    </style>\n`
-        const script = publica ? `    <script>${cargaJs(cargaDe(nombre))}</script>\n` : ''
+        const script = publica ? `    ${cargaScript(cargaDe(nombre))}\n` : ''
         html = html.replace('</head>', `${estilo}${script}  </head>`)
         if (publica) html = html.replace(/<body([^>]*)>/, `<body$1>${cargaHtml(cargaDe(nombre).frase)}`)
         return html

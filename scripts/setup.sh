@@ -170,6 +170,11 @@ add_header X-Frame-Options "SAMEORIGIN" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
 EOF
+# Política de contenido: la página solo carga código propio y solo habla con este servidor y las fuentes
+# de la tasa del BCV. Si se activa un feed de Instagram (INSTAGRAM_FEED), hay que añadir su dominio a connect-src.
+cat >> /etc/nginx/snippets/ikorart-cabeceras.conf <<EOF
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://$DOMINIO https://ve.dolarapi.com https://bcv.today https://allratestoday.com; media-src 'self' blob:; frame-src 'none'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" always;
+EOF
 # lo común a la web y al panel: archivos, API de la base de datos y certificados
 cat > /etc/nginx/snippets/ikorart-base.conf <<EOF
 root $WEB;
