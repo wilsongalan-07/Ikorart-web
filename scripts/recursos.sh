@@ -125,9 +125,9 @@ seccion_disco() {
 seccion_red() {
   titulo "🌐" "Red" "$VERDE"
   local a b
-  a=$(awk -F'[: ]+' 'NR>2 && $2!="lo" && $2!~/^(veth|br-|docker)/ {print $2, $3, $11}' /proc/net/dev)
+  a=$(sed 1,2d /proc/net/dev | tr ':' ' ' | awk '$1!="lo" && $1!~/^(veth|br-|docker)/ {print $1, $2, $10}')
   sleep 1
-  b=$(awk -F'[: ]+' 'NR>2 && $2!="lo" && $2!~/^(veth|br-|docker)/ {print $2, $3, $11}' /proc/net/dev)
+  b=$(sed 1,2d /proc/net/dev | tr ':' ' ' | awk '$1!="lo" && $1!~/^(veth|br-|docker)/ {print $1, $2, $10}')
   join <(echo "$a" | sort) <(echo "$b" | sort) | while read -r iface rx1 tx1 rx2 tx2; do
     [ "$rx2" -eq 0 ] && [ "$tx2" -eq 0 ] && continue
     printf '  %s%-9s%s %s↓ %8s/s%s  %s↑ %8s/s%s   %stotal ↓ %s · ↑ %s%s\n' "$B" "$iface" "$R" \
@@ -147,16 +147,25 @@ seccion_docker() {
   tiene docker || return
   docker info >/dev/null 2>&1 || return
   titulo "🐳" "Contenedores (Supabase y otros)" "$CIAN"
-  docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}' 2>/dev/null | sort -t'|' -k4 -rn | while IFS='|' read -r n cpu mem mp; do
-    local mpi=${mp%\%}; mpi=${mpi%.*}
-    printf '  %-24s %s %s%5s%s cpu %s%7s%s  %s%s%s\n' "$(echo "$n" | cut -c1-24)" "$(barra "${mpi:-0}" 10)" "$(color_pct "${mpi:-0}")" "$mp" "$R" "$AMAR" "$cpu" "$R" "$GRIS" "${mem%% /*}" "$R"
+  local tot_mem; tot_mem=$(awk '/^MemTotal/{print $2*1024}' /proc/meminfo)
+  printf '  %s%-24s %-10s %8s %7s%s\n' "$GRIS" "CONTENEDOR" "" "RAM" "CPU" "$R"
+  docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}' 2>/dev/null | while IFS='|' read -r n cpu mem; do
+    local m=${mem%% /*} b
+    b=$(awk -v m="$m" 'BEGIN{ n=m+0; u=m; gsub(/[0-9.]/,"",u); f=1; if(u~/^K/)f=1024; if(u~/^M/)f=1048576; if(u~/^G/)f=1073741824; printf "%d", n*f }')
+    echo "$b|$n|$cpu"
+  done | sort -t'|' -k1 -rn | while IFS='|' read -r b n cpu; do
+    local p=$(( b * 100 / tot_mem )) rel=$(( b * 100 / ${max_b:=$b} ))
+    local ll=$(( rel / 10 )); [ "$ll" -lt 1 ] && ll=1
+    printf '  %-24s %s%s%s%s%s' "$(echo "$n" | cut -c1-24)" "$LILA" "$(printf '█%.0s' $(seq 1 $ll))" "$D$GRIS" "$( [ $ll -lt 10 ] && printf '░%.0s' $(seq 1 $((10-ll))) )" "$R"
+    printf ' %s%8s%s %s%7s%s\n' "$CREMA" "$(humano "$b")" "$R" "$(color_pct "${cpu%.*}")" "$cpu" "$R"
   done
   local paradas
   paradas=$(docker ps -a --filter status=exited --format '{{.Names}}' 2>/dev/null | tr '\n' ' ')
   [ -n "$paradas" ] && printf '  %s✗ detenidos:%s %s\n' "$ROJO" "$R" "$paradas"
-  printf '  %s' "$GRIS"
-  docker system df --format '{{.Type}} {{.Size}} (recuperable {{.Reclaimable}})' 2>/dev/null | sed 's/Local Volumes/Volúmenes/; s/Build Cache/Caché/; s/Images/Imágenes/; s/Containers/Contenedores/' | paste -sd'·' | sed 's/·/ · /g'
-  printf '%s' "$R"
+  docker system df --format '{{.Type}}|{{.Size}}|{{.Reclaimable}}' 2>/dev/null | awk -F'|' -v g="$GRIS" -v r="$R" '
+    { t=$1; sub(/Images/,"imágenes",t); sub(/Containers/,"contenedores",t); sub(/Local Volumes/,"volúmenes",t); sub(/Build Cache/,"caché",t)
+      split($3,x," "); s = s (s?"  ·  ":"") t " " $2 (x[1]!="0B" ? " (se pueden liberar " x[1] ")" : "") }
+    END { if (s) printf "  %sdisco de Docker: %s%s\n", g, s, r }'
 }
 
 # ---------------------------------------------------------------- base de datos
@@ -196,7 +205,9 @@ seccion_servicios() {
     estado=$(systemctl is-active "$u" 2>/dev/null)
     case "$estado" in
       active) printf '  %s●%s %-34s %sfuncionando%s' "$VERDE" "$R" "$u" "$VERDE" "$R" ;;
-      inactive) printf '  %s○%s %-34s %sen pausa%s' "$GRIS" "$R" "$u" "$GRIS" "$R" ;;
+      inactive) if [[ "$u" == *.service ]] && echo "$unidades" | grep -qx "${u%.service}.timer"; then
+                  printf '  %s◷%s %-34s %sespera su turno%s' "$CIAN" "$R" "$u" "$CIAN" "$R"
+                else printf '  %s○%s %-34s %sapagado%s' "$GRIS" "$R" "$u" "$GRIS" "$R"; fi ;;
       failed) printf '  %s✗%s %-34s %sFALLÓ%s' "$ROJO" "$R" "$u" "$ROJO$B" "$R" ;;
       *) printf '  %s◐%s %-34s %s%s%s' "$AMAR" "$R" "$u" "$AMAR" "$estado" "$R" ;;
     esac
@@ -209,18 +220,24 @@ seccion_servicios() {
   local timers
   timers=$(systemctl list-timers --all --no-legend 'ikorart*' 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /\.timer$/) print $i}')
   [ -n "$timers" ] && printf '  %srelojes: %s%s\n' "$GRIS" "$(echo "$timers" | tr '\n' ' ')" "$R"
-  local fallidos; fallidos=$(systemctl --failed --no-legend --plain 2>/dev/null | wc -l)
-  if [ "$fallidos" -gt 0 ]; then printf '  %s⚠ %s servicio(s) con fallas en el sistema: systemctl --failed%s\n' "$ROJO" "$fallidos" "$R"; fi
+  local fallidos; fallidos=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+  [ -n "$fallidos" ] && printf '  %s⚠ con fallas en el sistema: %s%s%s\n    %sver por qué: journalctl -u NOMBRE -n 30%s\n' "$ROJO" "$B" "$fallidos" "$R" "$GRIS" "$R"
 }
 
 # ---------------------------------------------------------------- procesos
 seccion_procesos() {
-  titulo "🔥" "Lo que más consume" "$AMAR"
-  printf '  %s%-22s %6s %6s %8s%s\n' "$GRIS" "PROCESO" "CPU%" "MEM%" "RAM" "$R"
-  ps -eo comm,pcpu,pmem,rss --sort=-pmem --no-headers 2>/dev/null | awk '{a[$1]+=$2; m[$1]+=$3; r[$1]+=$4} END{for(k in m) printf "%s %.1f %.1f %d\n", k, a[k], m[k], r[k]}' | sort -k3 -rn | head -8 |
-    while read -r n c m r; do
-      printf '  %-22s %s%6s%s %s%6s%s %8s\n' "$(echo "$n" | cut -c1-22)" "$(color_pct "$c")" "$c" "$R" "$(color_pct "$m")" "$m" "$R" "$(humano $((r*1024)))"
+  titulo "🔥" "Lo que más consume ahora" "$AMAR"
+  local n; n=$(nproc 2>/dev/null || echo 1)
+  printf '  %s%-22s %6s %6s %8s%s\n' "$GRIS" "PROGRAMA" "CPU%" "MEM%" "RAM" "$R"
+  top -b -n 2 -d 0.7 -w 200 2>/dev/null | awk -v n="$n" '
+    /^top -/ { vuelta++ } vuelta==2 && $1 ~ /^[0-9]+$/ {
+      res=$6; f=1; if (res ~ /m$/) f=1024; if (res ~ /g$/) f=1048576; r=res+0
+      c[$12]+=$9/n; m[$12]+=$10; k[$12]+=r*f }
+    END { for (x in m) printf "%s %.1f %.1f %d\n", x, c[x], m[x], k[x] }' | sort -k3 -rn | head -8 |
+    while read -r p c m r; do
+      printf '  %-22s %s%6s%s %s%6s%s %8s\n' "$(echo "$p" | cut -c1-22)" "$(color_pct "$c")" "$c" "$R" "$(color_pct "$m")" "$m" "$R" "$(humano $((r*1024)))"
     done
+  printf '  %sCPU%% = parte de toda la máquina (%s núcleos), medida en este momento%s\n' "$GRIS" "$n" "$R"
 }
 
 pie() {
