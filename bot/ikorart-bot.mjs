@@ -13,7 +13,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { atender, bienvenida, confirmacionYResena, consultarTasa } from './respuestas.mjs'
+import { atender, bienvenida, confirmacionPago, entregadoYResena, consultarTasa } from './respuestas.mjs'
 
 const E = process.env
 const C = {
@@ -174,7 +174,7 @@ const quien = (canal, cliente, usuario) => {
 }
 export function avisarEquipo(texto, codigo = null) { avisos.push({ texto: texto.slice(0, 1500), codigo }); if (avisos.length > 30) avisos.shift() }
 
-// Mensajes del bot a un cliente que no son respuesta a algo que escribió (hoy: la confirmación con la reseña).
+// Mensajes del bot a un cliente que no son respuesta a algo que escribió (confirmación del pago y, al entregar, la reseña).
 // Solo a quien ya nos escribió por WhatsApp; el conector los manda despacio, como los demás.
 export const salientes = []   // { canal, cliente, texto }
 
@@ -237,8 +237,9 @@ export async function vigilarPedidos() {
       // cancelado: solo avisa si el pedido ya había salido como pagado
       if (p.estado === 'cancelado' && !['pagado', 'preparando', 'en_camino', 'entregado'].includes(antes)) continue
       avisarEquipo(lineaPedido(p), p.codigo)
-      // venta confirmada: al cliente de WhatsApp le llega la confirmación con el enlace para su reseña
-      if (p.estado === 'pagado' && !['preparando', 'en_camino', 'entregado'].includes(antes)) await encolarResena(p).catch((e) => log('reseña:', e.message))
+      // al cliente de WhatsApp (a cualquier hora): la confirmación al pagar y, al entregar, el agradecimiento con la reseña
+      if (p.estado === 'pagado' && !['preparando', 'en_camino', 'entregado'].includes(antes)) await alCliente(p, confirmacionPago).catch((e) => log('confirmación:', e.message))
+      if (p.estado === 'entregado') await alCliente(p, entregadoYResena).catch((e) => log('reseña:', e.message))
     }
   } catch (e) {
     if (/ 404/.test(e.message)) { sinTablaPedidos = true; log('registro de pedidos: no existe la tabla pedidos (falta negocio.sql)') }
@@ -248,7 +249,7 @@ export async function vigilarPedidos() {
 }
 
 // El chat del cliente: el de la comanda del bot o, si se cargó a mano, su teléfono. Solo si ya nos escribió.
-async function encolarResena(p) {
+async function alCliente(p, mensaje) {
   if (E.RESENA_AL_PAGAR === '0' || !tablasNuevas) return
   let cliente = (await db(`bot_comandas?codigo=eq.${encodeURIComponent(p.codigo)}&canal=eq.whatsapp&select=cliente&limit=1`).catch(() => null))?.[0]?.cliente || null
   const tel = String(p.cliente_telefono || '').replace(/\D/g, '')
@@ -256,7 +257,7 @@ async function encolarResena(p) {
   if (!cliente) return
   const escribio = await db(`bot_mensajes?canal=eq.whatsapp&cliente=eq.${encodeURIComponent(cliente)}&de=eq.cliente&select=id&limit=1`).catch(() => null)
   if (!escribio?.length) return
-  salientes.push({ canal: 'whatsapp', cliente, texto: confirmacionYResena(datosWeb(), p) })
+  salientes.push({ canal: 'whatsapp', cliente, texto: mensaje(datosWeb(), p) })
   if (salientes.length > 50) salientes.shift()
 }
 

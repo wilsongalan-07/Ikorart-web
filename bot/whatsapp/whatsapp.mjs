@@ -9,7 +9,7 @@
 //   · Siempre conectado y guardando todo lo que escriben (se ve en el panel), pero solo RESPONDE dentro del
 //     horario del panel (p. ej. de 8 pm a 7 am). Fuera de él no marca como leído ni escribe nada, salvo
 //     una vez: a quien escribe por primera vez le da la bienvenida con el enlace de la web.
-//   · Cuando el equipo confirma un pago, le manda al cliente la confirmación con el enlace para su reseña.
+//   · Cuando el equipo confirma un pago le manda al cliente la confirmación; al marcar entregado, el agradecimiento con el enlace para su reseña (a cualquier hora).
 //   · En el grupo de registro lee las órdenes del equipo («pagado», «entregado»… respondiendo a la comanda
 //     o con su código) y las pasa al sistema; no contesta nada más en el grupo.
 //   · Espera 2-4 s a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» 1-3 s
@@ -255,7 +255,7 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     } catch (e) { log('avisos:', e.message) } finally { enviandoAvisos = false }
   }
 
-  // Un mensaje que no es respuesta del menú (bienvenida, confirmación con reseña): con las mismas pausas y el
+  // Un mensaje que no es respuesta del menú (bienvenida, confirmación, reseña): con las mismas pausas y el
   // mismo límite por hora que las respuestas, para no parecer un robot.
   function enviarAparte(jid, { cliente, usuario = null, r, leer = [], esperar = false }) {
     cadena = cadena.then(async () => {

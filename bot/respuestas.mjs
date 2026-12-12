@@ -99,9 +99,8 @@ export function bienvenida(d, { nombre = '', ahora = new Date(), enHorarioBot = 
   return { texto, enlace: { url: sitio, titulo: `${d.marca.nombre} · ${d.marca.lema}`, descripcion: 'Ramos hechos a mano, catálogo y delivery en Valencia.', imagen: 'catalogo' } }
 }
 
-/** Al confirmarse el pago: el pedido queda agendado y se invita al cliente a dejar su reseña. */
-export function confirmacionYResena(d, p) {
-  const sitio = d.sitio.replace(/\/+$/, '')
+/** Al confirmarse el pago: el pedido queda agendado. */
+export function confirmacionPago(d, p) {
   const nombre = String(p.cliente_nombre || '').split(' ')[0]
   const cuando = [p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '', p.para_hora || p.para_texto].filter(Boolean).join(', ')
   return [
@@ -109,11 +108,22 @@ export function confirmacionYResena(d, p) {
     cuando ? `📅 ${cuando}` : '',
     p.entrega === 'delivery' ? `🚚 Delivery${p.zona ? ` a ${p.zona}` : ''}` : p.entrega ? '🏠 Retiro en el estudio' : '',
     '',
-    'Cuando lo recibas, nos haría muy felices que nos dejes tu reseña ⭐ Solo toma un minuto:',
-    `${sitio}/resenas`,
-    '',
-    `¡Gracias por elegir ${d.marca.nombre}! 🌸`,
+    `Ya lo estamos preparando con mucho cariño. ¡Gracias por elegir ${d.marca.nombre}! 🌸`,
   ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0)).join('\n')
+}
+
+/** Cuando el ramo ya se entregó: agradecimiento y el enlace para la reseña. */
+export function entregadoYResena(d, p) {
+  const sitio = d.sitio.replace(/\/+$/, '')
+  const nombre = String(p.cliente_nombre || '').split(' ')[0]
+  return [
+    `🎉 ¡Hola${nombre ? `, ${nombre}` : ''}! Tu ramo *#${p.codigo}* ya fue entregado 💐`,
+    '',
+    `Gracias por confiar en ${d.marca.nombre}, estuvimos y estaremos siempre a tu orden 🌸`,
+    '',
+    'Nos gustaría mucho que, por favor, nos dejes tu reseña ⭐ Solo toma un minuto y nos ayuda muchísimo:',
+    `${sitio}/resenas`,
+  ].join('\n')
 }
 
 /** Cuándo contesta una persona del equipo: «en unos minutos» en horario, si no, al abrir. */

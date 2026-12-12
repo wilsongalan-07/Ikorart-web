@@ -256,8 +256,9 @@ cancelados que ya se habían pagado. Quién pide una persona también sale.
 El bot lo pasa al sistema, reacciona con ✅ y anuncia el nuevo estado. Lo demás que se escriba en el grupo lo
 ignora. Cualquiera que esté en el grupo puede hacerlo: que sea solo del equipo.
 
-**Al cliente:** cuando el pedido queda pagado, si ese cliente nos escribió por WhatsApp, el bot le manda la
-confirmación (día y entrega) con el enlace para dejar su reseña. Para apagarlo: `RESENA_AL_PAGAR=0`.
+**Al cliente** (a cualquier hora, si ese cliente nos escribió por WhatsApp): cuando el pedido queda pagado, la
+confirmación (día y entrega); cuando se marca entregado, el agradecimiento («estuvimos y estaremos siempre a tu
+orden») con el enlace para dejar su reseña. Para apagar ambos: `RESENA_AL_PAGAR=0`.
 **Bienvenida:** a quien escribe por primera vez, aunque el bot esté fuera de su horario, le manda un saludo
 con el enlace de la web (una sola vez). Para apagarlo: `BIENVENIDA=0`. Ambas en `/etc/ikorart/bot.env`.
 
