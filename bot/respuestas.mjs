@@ -522,6 +522,40 @@ export function atender(o) {
     decir(t)
   }
 
+  /* ---------- el pedido que arma la página web */
+  // Lo registra como comanda con su número de orden y se lo pasa a una persona del equipo para confirmar.
+  function pedidoDeLaWeb(w) {
+    const ramo = ramos.find((x) => normalizar(x.nombre) === normalizar(w.arreglo)) || null
+    const precioRamo = ramo ? ramo.precio : w.precio || 0
+    const delivery = w.entrega === 'delivery' && !w.cotizar ? w.delivery || 0 : 0
+    const total = w.total || precioRamo + delivery
+    const totalBs = w.montoBs || (tasa ? Math.round(total * tasa.valor * 100) / 100 : null)
+    const c = {
+      web: true, nombre: w.nombre || o.nombre || '', color: w.color || '', fecha: w.fecha || 'por coordinar', tarjeta: w.tarjeta || '',
+      ramo: { id: ramo?.id || null, nombre: ramo?.nombre || w.arreglo, precio: precioRamo, categoria: ramo?.categoria || '', flores: ramo?.flores || '' },
+      entrega: w.entrega, zona: w.zona || '', direccion: w.direccion || '', delivery, cotizar: w.cotizar, pago: w.pago || '', referencia: w.referencia || '',
+    }
+    const lineas = [
+      `${emojiCat(c.ramo.categoria)} ${c.ramo.nombre}${c.ramo.flores ? ` · ${c.ramo.flores}` : ''}${precioRamo ? ` — ${usd(precioRamo)}` : ''}`,
+      c.color ? `🎨 Color: ${c.color}` : '',
+      c.entrega === 'pickup' ? '🏠 Retiro en el estudio (pick-up)' : c.cotizar ? `🚚 Delivery a ${c.direccion || 'tu dirección'} — por cotizar` : `🚚 Delivery a ${c.zona} — ${usd(delivery)}`,
+      w.fecha ? `📅 ${w.fecha}` : '',
+      c.tarjeta ? `💌 Tarjeta: «${c.tarjeta}»` : '',
+      c.pago ? `💳 ${nombrePago(d.pagos.find((x) => x.id === c.pago) || { id: c.pago, nombre: c.pago })}` : '',
+      `💵 Total: *${usd(total)}*${c.cotizar ? ' + delivery' : ''}${totalBs ? ` (≈ Bs ${bs(totalBs)})` : ''}`,
+    ].filter(Boolean)
+    const resumen = lineas.join('\n').replace(/\*/g, '')
+    r.comanda = { codigo, datos: c, total, total_bs: totalBs, resumen }
+    e.comanda = null; e.ultima = codigo
+    if (c.referencia) r.pagoEnviado = true
+    const quien = primerNombre(c.nombre)
+    const siguiente = c.referencia
+      ? `🧾 Recibí tu referencia *${c.referencia}*. Te paso con una persona del equipo para verificar el pago y confirmar tu pedido 🙋 Te escriben ${cuando}.`
+      : `Te paso con una persona del equipo para confirmar la disponibilidad y la forma de pago 🙋 Te escriben ${cuando}.`
+    pasarAPersona(`Pedido web #${codigo}: ${resumen.replace(/\n/g, ' · ')}`,
+      `✅ ¡Recibí tu pedido${quien ? `, ${quien}` : ''}! 🌸\nTu número de orden es *#${codigo}*\n\n${lineas.join('\n')}\n\n${siguiente}`)
+  }
+
   /* ---------- el orden de las cosas */
   const esSaludo = (t) => empieza(t, 'hola', 'buenas', 'buenos', 'buen dia', 'saludos', 'hey', 'epa', 'que tal', 'holis', 'ola ') && t.split(' ').length <= 5 && !informaAlgo(t)
   // «Muchas gracias» + «Hola?» en mensajes seguidos también es solo un saludo
@@ -535,7 +569,10 @@ export function atender(o) {
   const { reglas, avisos } = reglasDelEquipo(o.conocimiento)
   const regla = reglas.find((x) => x.claves.some((c) => n.includes(c)))
 
-  if (empieza(n, 'cancelar', 'cancela', 'anular') && (enComanda || e.paso === 'espera_pago')) {
+  const web = pedidoWeb(libre)
+  if (web && !enComanda) {
+    pedidoDeLaWeb(web)
+  } else if (empieza(n, 'cancelar', 'cancela', 'anular') && (enComanda || e.paso === 'espera_pago')) {
     const habia = e.paso === 'espera_pago' && e.ultima
     e.paso = null; e.comanda = null; e.ctx = null
     if (habia) { r.atencion = `Quiere cancelar el pedido #${e.ultima}`; decir(`Le aviso al equipo que quieres cancelar el pedido *#${e.ultima}* 🙋 Te confirman ${cuando}.`) }
@@ -653,7 +690,7 @@ export function atender(o) {
 const AGRADECE = /^(gracias|muchas gracias|mil gracias|ok|okey|okay|vale|listo|perfecto|excelente|chevere|genial|dale|bueno|bien|entendido|de acuerdo|si|no|jaja\w*|ja+)( .*)?$/
 // ¿el mensaje trae algo más que un saludo? (para no contestar solo «hola» a «hola, cuánto cuesta…»)
 function informaAlgo(n) {
-  return n.split(' ').some((w) => w.length >= 4 && !/^(hola|buenas|buenos|dias|tardes|noches|saludos|holis|como|esta|estas|estan|todo|bien|gracias|amiga|amigo|senor|senora|epale)$/.test(w))
+  return n.split(' ').some((w) => w.length >= 4 && !/^(hola|buenas|buenos|dias|tardes|noches|saludos|holis|como|esta|estas|estan|todo|bien|gracias|amiga|amigo|senor|senora|epale|ikorart|icorart|ikorar|estudio|floral)$/.test(w))
 }
 
 /** Compatibilidad: solo el texto de la respuesta, sin estado (lo usa la prueba de bot-vps.sh). */
@@ -698,4 +735,36 @@ export async function consultarTasa(fuentes = FUENTES_TASA, buscar = fetch) {
     } catch { /* siguiente fuente */ }
   }
   return null
+}
+
+/* ------------------------------------------------------------------ el mensaje de pedido de la página web */
+// La web arma dos mensajes: «Hola Ikorart, quiero confirmar mi pedido.» (pagos) y «Hola Ikorart, quiero pedir el ramo
+// *X* ($20).» (ficha del catálogo). Se leen sus líneas; si no es uno de esos, null.
+const numDe = (t) => { const x = String(t || '').replace(/\./g, '').replace(',', '.'); const v = Number(x); return Number.isFinite(v) ? v : null }
+export function pedidoWeb(texto) {
+  const t = String(texto || '').replace(/\r/g, '')
+  const n = normalizar(t)
+  if (!/^hola ikorart,? quiero (confirmar mi pedido|pedir el ramo)/.test(n)) return null
+  const linea = (re) => { for (const l of t.split('\n')) { const m = l.trim().match(re); if (m) return m } return null }
+  const w = { entrega: 'pickup', cotizar: false }
+  const ficha = t.match(/quiero pedir el ramo \*?([^*(\n]+?)\*?\s*\(\$\s?([\d.,]+)\)/i)
+  if (ficha) { w.arreglo = ficha[1].trim(); w.precio = numDe(ficha[2]) }
+  const arr = linea(/^Arreglo:\s*(.+?)(?:\s*\(\$\s?([\d.,]+)\))?$/i)
+  if (arr) { w.arreglo = arr[1].trim(); w.precio = numDe(arr[2]) ?? w.precio }
+  if (!w.arreglo) return null
+  w.nombre = linea(/^Nombre:\s*(.+)$/i)?.[1]?.trim() || ''
+  w.fecha = linea(/^Fecha de entrega:\s*(.+)$/i)?.[1]?.trim() || linea(/disponibilidad para el (.+?)\?/i)?.[1]?.trim() || ''
+  const del = linea(/^Entrega:\s*delivery, zona (.+?) \(delivery \$\s?([\d.,]+)\)/i)
+  const cot = linea(/^Entrega:\s*delivery a una direcci[oó]n que no aparece en la lista:\s*(.+?)\.?$/i)
+  if (del) { w.entrega = 'delivery'; w.zona = del[1].trim(); w.delivery = numDe(del[2]) }
+  else if (cot) { w.entrega = 'delivery'; w.cotizar = true; w.direccion = cot[1].trim() }
+  else if (linea(/^Entrega:\s*delivery/i)) w.entrega = 'delivery'
+  const pago = normalizar(linea(/^M[eé]todo de pago:\s*(.+)$/i)?.[1] || '')
+  w.pago = /bolivar|pago movil/.test(pago) ? 'bolivares' : /zelle/.test(pago) ? 'zelle' : /binance|usdt/.test(pago) ? 'binance' : ''
+  w.total = numDe(linea(/^Total:\s*\$\s?([\d.,]+)/i)?.[1])
+  w.montoBs = numDe(linea(/Monto en bol[ií]vares:\s*Bs\.?\s*([\d.,]+)/i)?.[1] || linea(/^Total:.*≈\s*Bs\.?\s*([\d.,]+)/i)?.[1])
+  w.color = linea(/^Color de preferencia:\s*(.+)$/i)?.[1]?.trim() || ''
+  w.tarjeta = linea(/^Tarjeta de dedicatoria:\s*[“"«]?(.+?)[”"»]?$/i)?.[1]?.trim() || ''
+  w.referencia = linea(/^Referencia \/ comprobante:\s*(.+)$/i)?.[1]?.trim() || ''
+  return w
 }
