@@ -178,13 +178,13 @@ export function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avi
 // Registro de pedidos para el equipo: cada minuto mira los pedidos (panel → Negocio) y avisa cuando cambian
 // de estado (pago por verificar, pago confirmado, en preparación, en camino, entregado, cancelado) y cuando
 // entra uno nuevo que no vino del bot (web, tienda, teléfono). Las comandas del bot ya se avisan al crearse.
-// Solo sale al grupo lo que ya está pagado: la comanda aparece cuando el pago se confirma, y después
-// cada paso (preparando, en camino, entregado). Pagos por verificar y pedidos pendientes no salen.
+// Al grupo salen: la comanda nueva (pendiente), el pago por verificar, la comanda ya pagada y cada paso
+// después (preparando, en camino, entregado), y los cancelados que ya habían salido.
 const ESTADOS = {
-  pagado: '🛍️ *Comanda lista y pagada*', preparando: '💐 *En preparación*',
-  en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*',
+  pendiente: '🆕 *Pedido pendiente*', por_verificar: '💸 *Pago por verificar*', pagado: '🛍️ *Comanda lista y pagada*',
+  preparando: '💐 *En preparación*', en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*',
 }
-const SALE = ['pagado', 'preparando', 'en_camino', 'entregado', 'cancelado']
+const SALE = ['pendiente', 'por_verificar', 'pagado', 'preparando', 'en_camino', 'entregado', 'cancelado']
 const METODOS = { pago_movil: 'Pago móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro' }
 const usd = (n) => `$${Number(n || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 })}`
 export function lineaPedido(p) {
@@ -195,7 +195,8 @@ export function lineaPedido(p) {
   const entrega = p.entrega === 'delivery' ? `delivery${p.zona ? ` a ${p.zona}` : ''}` : 'retira en tienda'
   const pago = [METODOS[p.metodo], p.monto_bs ? `Bs ${Number(p.monto_bs).toLocaleString('es-VE')}` : '', p.referencia ? `ref. ${p.referencia}` : ''].filter(Boolean).join(' · ')
   const t = ESTADOS[p.estado] || `*${p.estado}*`
-  const extra = p.estado === 'pagado' ? [ramo, usd(p.total), pago, [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
+  const extra = ['pagado', 'por_verificar'].includes(p.estado) ? [ramo, usd(p.total), pago, [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
+    : p.estado === 'pendiente' ? [ramo, usd(p.total), [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
     : p.estado === 'en_camino' ? entrega
     : p.estado === 'cancelado' ? p.cancelado_motivo
     : p.estado === 'preparando' ? [ramo, para].filter(Boolean).join(' · ') : ''
