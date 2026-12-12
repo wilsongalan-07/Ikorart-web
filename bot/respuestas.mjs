@@ -168,7 +168,10 @@ export function atender(o) {
   d = { ...d, pagos: [...d.pagos].sort((a, b) => (ORDEN_PAGO.indexOf(a.id) + 1 || 9) - (ORDEN_PAGO.indexOf(b.id) + 1 || 9)) }
   const crudo = String(o.texto ?? '')
   const libre = sinCorchetes(crudo)                     // lo que escribió, sin los avisos de adjuntos
-  const n = normalizar(libre)
+  // sin letras estiradas: «graciasss» → «gracias», «holaaa» → «hola»
+  const sinEstirar = (t) => normalizar(t).replace(/([a-z])\1{2,}/g, '$1')
+  const n = sinEstirar(libre)
+  const lineas = libre.split('\n').map(sinEstirar).filter(Boolean)   // varios mensajes seguidos
   const adjunto = (crudo.match(/\[(envió [^\]]+)\]/) || [])[1] || ''
   const sitio = d.sitio.replace(/\/+$/, '')
   const catalogo = `${sitio}/catalogo`
@@ -187,7 +190,7 @@ export function atender(o) {
   const tarjetaCatalogo = () => { r.enlace = { url: catalogo, titulo: `Catálogo · ${d.marca.nombre} ${d.marca.lema}`, descripcion: `Ramos de rosas, girasoles, gerberas y lirios desde ${usd(Math.min(...lista.map((x) => x.precio)))}. Delivery en Valencia.`, imagen: 'catalogo' } }
   const pasarAPersona = (motivo, t) => {
     r.atencion = motivo
-    e.humano = ahora.toISOString(); e.paso = 'humano'; e.ctx = null
+    e.humano = ahora.toISOString(); e.paso = 'humano'; e.ctx = null; delete e.recordado
     decir(t || `Listo, ya le avisé al equipo 🙋 Una persona te escribe ${cuando}.\nSi mientras tanto necesitas algo, escribe *menú*.`)
   }
 
@@ -476,8 +479,10 @@ export function atender(o) {
   }
 
   /* ---------- el orden de las cosas */
-  const saludo = empieza(n, 'hola', 'buenas', 'buenos', 'buen dia', 'saludos', 'hey', 'epa', 'que tal', 'holis', 'ola ')
-  const soloSaludo = saludo && n.split(' ').length <= 5 && !informaAlgo(n)
+  const esSaludo = (t) => empieza(t, 'hola', 'buenas', 'buenos', 'buen dia', 'saludos', 'hey', 'epa', 'que tal', 'holis', 'ola ') && t.split(' ').length <= 5 && !informaAlgo(t)
+  // «Muchas gracias» + «Hola?» en mensajes seguidos también es solo un saludo
+  const soloSaludo = esSaludo(n) || (lineas.length > 1 && lineas.some(esSaludo) && lineas.every((l) => esSaludo(l) || AGRADECE.test(l)))
+  const esperabaEquipo = e.paso === 'humano' && e.humano && ahora - new Date(e.humano) < 24 * 3600e3
   const primera = !e.saludado
   const op = opcion(n)
   const enComanda = e.paso && !['espera_pago', 'humano'].includes(e.paso) && !(e.paso !== 'ramo' && !e.comanda)
@@ -494,7 +499,12 @@ export function atender(o) {
   } else if (/^(menu|inicio|opciones|volver|ver menu|menu principal|0)$/.test(n) || /^((hola|buenas|buenos dias|buenas tardes|buenas noches) )*(quisiera|quiero|necesito|me das|me puedes dar|me podrias dar|para|pido)? ?(mas )?(informacion|info)( por favor| porfa)?$/.test(n) || (soloSaludo && !enComanda && !primera)) {
     e.paso = e.comanda ? null : e.paso === 'humano' ? null : e.paso
     e.ctx = 'menu'
-    decir(textoMenu(`${soloSaludo ? `¡${franja(h)}${nombre ? `, ${nombre}` : ''}! 😊 ` : ''}¿En qué te puedo ayudar? Responde con el número:`))
+    if (soloSaludo && esperabaEquipo) {
+      // ya se avisó al equipo: que el cliente sepa que no quedó olvidado
+      const pago = ultimaComanda?.estado === 'pago_enviado' ? ` Tu pago del pedido *#${ultimaComanda.codigo}* está en verificación.` : ''
+      decir(`¡${franja(h)}${nombre ? `, ${nombre}` : ''}! 😊 Aquí sigo.${pago} Ya le avisé al equipo y te escriben ${cuando} 🙋`)
+      decir(textoMenu('Mientras tanto, ¿te ayudo con algo más? Responde con el número:'))
+    } else decir(textoMenu(`${soloSaludo ? `¡${franja(h)}${nombre ? `, ${nombre}` : ''}! 😊 ` : ''}¿En qué te puedo ayudar? Responde con el número:`))
     if (e.comanda) decir('Tu pedido a medias quedó guardado: escribe *seguir* para continuar 📝')
   } else if (empieza(n, 'persona', 'humano', 'asesor', 'agente', 'alguien', 'hablar con', 'encargad', 'duen', 'operador', 'atencion al cliente') || (e.ctx === 'menu' && op === 9)) {
     pasarAPersona(`Pidió hablar con una persona${libre && !/^\d+$/.test(n) ? `: «${corto(libre, 200)}»` : ''}`)
@@ -558,14 +568,19 @@ export function atender(o) {
 
   // nada que decir
   if (!salida.length && !soloSaludo && (n || adjunto)) {
-    const agradece = /^(gracias|muchas gracias|mil gracias|ok|okey|okay|vale|listo|perfecto|excelente|chevere|genial|dale|bueno|bien|entendido|de acuerdo|si|no|jaja\w*|ja+)( .*)?$/.test(n)
+    const agradece = lineas.every((l) => AGRADECE.test(l))
     if (agradece) {
       if (!primera && !e.agradecido && empieza(n, 'gracias', 'perfecto', 'excelente', 'chevere', 'genial')) {
-        decir(e.paso === 'humano' ? '¡Con gusto! 🌸 En breve te escribe el equipo.' : '¡Con gusto! 🌸 Si necesitas algo más, aquí estoy. Escribe *menú* para ver las opciones.')
+        decir(e.paso === 'humano' ? `¡Con gusto! 🌸 El equipo te escribe ${cuando}.` : '¡Con gusto! 🌸 Si necesitas algo más, aquí estoy. Escribe *menú* para ver las opciones.')
         e.agradecido = true
       }
     } else if (e.paso === 'humano' && ahora - new Date(e.humano) < 6 * 3600e3) {
-      // ya se avisó al equipo: no insistir, que conteste la persona
+      // ya se avisó al equipo: no insistir, que conteste la persona; solo un recordatorio, una vez
+      if (!e.recordado) {
+        decir(`Ya le pasé tu mensaje al equipo 🙋 Te escriben ${cuando}.\nSi necesitas otra cosa, escribe *menú*.`)
+        r.atencion = `Escribió otra vez: «${corto(libre || adjunto, 200)}»`
+        e.recordado = true
+      }
     } else if (avisos.some((a) => palabrasClave(n).some((w) => normalizar(a).includes(w.slice(0, 5))))) {
       // un aviso del panel responde a lo que preguntó (ej. «Los domingos no hacemos delivery»)
     } else {
@@ -591,6 +606,7 @@ export function atender(o) {
   r.estado = e
   return r
 }
+const AGRADECE = /^(gracias|muchas gracias|mil gracias|ok|okey|okay|vale|listo|perfecto|excelente|chevere|genial|dale|bueno|bien|entendido|de acuerdo|si|no|jaja\w*|ja+)( .*)?$/
 // ¿el mensaje trae algo más que un saludo? (para no contestar solo «hola» a «hola, cuánto cuesta…»)
 function informaAlgo(n) {
   return n.split(' ').some((w) => w.length >= 4 && !/^(hola|buenas|buenos|dias|tardes|noches|saludos|holis|como|esta|estas|estan|todo|bien|gracias|amiga|amigo|senor|senora|epale)$/.test(w))
