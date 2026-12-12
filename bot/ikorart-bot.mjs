@@ -166,14 +166,71 @@ async function ultimaComanda(canal, cliente) {
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const nuevoCodigo = () => Array.from({ length: 4 }, () => LETRAS[randomInt(LETRAS.length)]).join('')
 
-// Avisos para el equipo (pedidos nuevos, alguien pide una persona…): el conector de WhatsApp los manda al
-// chat «Tú» del número del negocio. También quedan en el panel.
-const avisos = []
+// Avisos para el equipo (pedidos nuevos, pagos, alguien pide una persona…): el conector de WhatsApp los manda
+// al grupo de registro (WA_GRUPO_REGISTRO, «Bot Registro Ikorart») o, si no lo encuentra, al chat «Tú».
+export const avisos = []
 const quien = (canal, cliente, usuario) => {
   const num = String(cliente).endsWith('@s.whatsapp.net') ? `+${String(cliente).split('@')[0]}` : ''
   return canal === 'instagram' ? `Instagram${usuario ? ` @${usuario}` : ''}` : `WhatsApp ${[usuario, num].filter(Boolean).join(' · ')}`
 }
-function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avisos.length > 30) avisos.shift() }
+export function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avisos.length > 30) avisos.shift() }
+
+// Registro de pedidos para el equipo: cada minuto mira los pedidos (panel → Negocio) y avisa cuando cambian
+// de estado (pago por verificar, pago confirmado, en preparación, en camino, entregado, cancelado) y cuando
+// entra uno nuevo que no vino del bot (web, tienda, teléfono). Las comandas del bot ya se avisan al crearse.
+const ESTADOS = {
+  por_verificar: '💸 *Pago por verificar*', pagado: '✅ *Pago confirmado*', preparando: '💐 *En preparación*',
+  en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*', pendiente: '↩️ *Vuelve a pendiente*',
+}
+const METODOS = { pago_movil: 'Pago móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro' }
+const usd = (n) => `$${Number(n || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 })}`
+export function lineaPedido(p, antes) {
+  const nombre = [p.cliente_nombre, p.cliente_telefono].filter(Boolean).join(' · ') || p.cliente_usuario || 'sin nombre'
+  const ramo = [p.cantidad > 1 ? `${p.cantidad}×` : '', p.ramo_nombre, p.color ? `(${p.color})` : ''].filter(Boolean).join(' ')
+  const dia = p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''
+  const para = dia || p.para_texto ? `para ${[dia, p.para_hora || p.para_texto].filter(Boolean).join(' ')}` : ''
+  const entrega = p.entrega === 'delivery' ? `delivery${p.zona ? ` a ${p.zona}` : ''}` : 'retira en tienda'
+  const pago = [METODOS[p.metodo], p.monto_bs ? `Bs ${Number(p.monto_bs).toLocaleString('es-VE')}` : '', p.referencia ? `ref. ${p.referencia}` : ''].filter(Boolean).join(' · ')
+  if (antes === undefined) {
+    return [`📝 *Pedido nuevo #${p.codigo}* · ${p.origen}`, nombre, [ramo, usd(p.total)].filter(Boolean).join(' · '), [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
+  }
+  const t = ESTADOS[p.estado] || `*${p.estado}*`
+  const extra = p.estado === 'pagado' || p.estado === 'por_verificar' ? [usd(p.total), pago].filter(Boolean).join(' · ')
+    : p.estado === 'en_camino' ? entrega
+    : p.estado === 'cancelado' ? p.cancelado_motivo
+    : p.estado === 'preparando' ? [ramo, para].filter(Boolean).join(' · ') : ''
+  return [`${t} #${p.codigo}`, nombre, extra].filter(Boolean).join('\n')
+}
+const CAMPOS_PEDIDO = 'codigo,creado,origen,estado,cliente_nombre,cliente_telefono,cliente_usuario,ramo_nombre,cantidad,color,total,metodo,monto_bs,referencia,entrega,zona,para_fecha,para_hora,para_texto,cancelado_motivo,actualizado'
+const vistos = new Map()      // código → último estado avisado
+let vigiladoDesde = null, vigilando = false, sinTablaPedidos = false
+export async function vigilarPedidos() {
+  if (vigilando || sinTablaPedidos) return
+  vigilando = true
+  try {
+    if (!vigiladoDesde) {   // al arrancar: se anota cómo está todo, sin avisar nada viejo
+      const ahora = new Date().toISOString()
+      const f = await db(`pedidos?select=codigo,estado&creado=gte.${encodeURIComponent(new Date(Date.now() - 120 * 864e5).toISOString())}&limit=5000`)
+      for (const p of f || []) vistos.set(p.codigo, p.estado)
+      vigiladoDesde = ahora
+      return
+    }
+    const f = await db(`pedidos?select=${CAMPOS_PEDIDO}&actualizado=gt.${encodeURIComponent(vigiladoDesde)}&order=actualizado.asc&limit=100`)
+    for (const p of f || []) {
+      vigiladoDesde = p.actualizado > vigiladoDesde ? p.actualizado : vigiladoDesde
+      const antes = vistos.get(p.codigo)
+      vistos.set(p.codigo, p.estado)
+      if (antes === p.estado) continue                               // otro cambio (nota, dirección…): no se avisa
+      if (antes === undefined && ['whatsapp', 'instagram'].includes(p.origen) && p.estado === 'pendiente') continue   // ya avisado como comanda
+      if (antes === undefined) avisarEquipo(lineaPedido(p))                    // nuevo (web, tienda, teléfono…)
+      if (p.estado !== 'pendiente' || antes !== undefined) avisarEquipo(lineaPedido(p, antes ?? null))
+    }
+  } catch (e) {
+    if (/ 404/.test(e.message)) { sinTablaPedidos = true; log('registro de pedidos: no existe la tabla pedidos (falta negocio.sql)') }
+    else log('registro de pedidos:', e.message)
+  }
+  finally { vigilando = false }
+}
 
 // Lo que se decidió para un mensaje se guarda solo cuando el conector confirma que lo envió (/enviado).
 // Si no lo envía (el cliente siguió escribiendo), la próxima vuelta se decide de nuevo con todo junto.
@@ -315,5 +372,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!C.supaClave) { console.error('Falta SUPABASE_SERVICE_KEY'); process.exit(1) }
   crearServidor().listen(C.puerto, '127.0.0.1', () => log(`núcleo del asistente en 127.0.0.1:${C.puerto} (menú, catálogo, comandas; sin IA)`))
   latido(); setInterval(latido, 60000)
+  if (E.REGISTRO_PEDIDOS !== '0') { vigilarPedidos(); setInterval(vigilarPedidos, 60000) }
   tasaBCV().then((t) => log(t ? `tasa euro BCV: ${t.valor} (${t.fuente})` : 'tasa euro BCV: sin respuesta de las fuentes'))
 }

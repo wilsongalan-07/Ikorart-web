@@ -146,7 +146,8 @@ export function PanelAsistente({ pedir }: { pedir: Pedir }) {
         Atiende WhatsApp e Instagram en su horario como el chat de una floristería: saluda, muestra un menú numerado,
         envía el catálogo (con su tarjeta «Ver catálogo») y la foto y el precio de cada ramo, da delivery por zona,
         pagos y la tasa euro del BCV, y toma <b>comandas</b> paso a paso. Lo que no sabe se lo pasa a una persona: lo ves
-        abajo en «Esperan a una persona» y te llega al chat «Tú» de WhatsApp. Si alguien del equipo contesta desde el
+        abajo en «Esperan a una persona» y llega al grupo de WhatsApp «Bot Registro Ikorart», junto con cada comanda,
+        cada pago y cada cambio de estado de los pedidos. Si alguien del equipo contesta desde el
         teléfono, el bot deja de responder en esa conversación.
       </p>
       {error && <p className="pn-error pn-marco" role="alert">{error}</p>}

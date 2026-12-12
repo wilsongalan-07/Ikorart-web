@@ -13,8 +13,10 @@
 //   · Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
 //   · El catálogo va con su tarjeta de enlace («Ver catálogo», se abre la web al tocarla) y cada ramo con su
 //     foto. Los botones de verdad solo existen en la API oficial de Meta; aquí el menú va numerado.
-//   · Los avisos para el equipo (comandas nuevas, «quiero hablar con una persona»…) llegan al chat «Tú»
-//     (mensajes a ti mismo) del número del negocio.
+//   · Los avisos para el equipo (comandas nuevas, pagos, cambios de estado de los pedidos, «quiero hablar
+//     con una persona»…) van al grupo de registro del equipo (WA_GRUPO_REGISTRO, por defecto «Bot Registro
+//     Ikorart»; el número del negocio tiene que estar en el grupo). En ese grupo el bot solo escribe: no lee
+//     ni contesta nada. Si no encuentra el grupo, los avisos llegan al chat «Tú» del número del negocio.
 //
 // Uso:
 //   node whatsapp.mjs vincular             muestra el QR en la terminal y guarda la sesión
@@ -41,8 +43,10 @@ const C = {
   edadMax: Number(E.WA_EDAD_MAX_MIN || 30) * 60000,    // no contesta mensajes más viejos que esto
   pausaHumano: Number(E.PAUSA_HUMANO_H || 12) * 3600e3,
   fotos: (E.WA_FOTOS || '/var/www/ikorart/actual/bot').replace(/\/+$/, ''),   // fotos de los ramos (public/bot)
-  avisos: E.WA_AVISOS !== '0',                         // avisos al chat «Tú» del negocio
+  avisos: E.WA_AVISOS !== '0',                         // avisos para el equipo
+  grupo: E.WA_GRUPO_REGISTRO ?? 'Bot Registro Ikorart', // grupo donde van los avisos ('' = chat «Tú»)
 }
+const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 const log = (...a) => console.log(new Date().toISOString(), '[whatsapp]', ...a)
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms * ESCALA))
 export const azar = (a, b) => a + Math.random() * (b - a)
@@ -183,15 +187,31 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     log(`respondió a ${p.cliente}`)
   }
 
-  // avisos para el equipo → chat «Tú» del número del negocio
+  // avisos para el equipo → grupo de registro (o chat «Tú» del número del negocio si no está)
+  let grupo = { jid: '', t: 0 }
+  async function destino() {
+    if (!C.grupo) return propio()
+    // se busca por nombre una vez cada 6 h si lo encontró, o cada 10 min si todavía no
+    if (Date.now() - grupo.t > (grupo.jid ? 6 * 3600e3 : 10 * 60000)) {
+      grupo.t = Date.now()
+      try {
+        const todos = await sock.groupFetchAllParticipating()
+        const g = Object.values(todos || {}).find((x) => simple(x.subject) === simple(C.grupo))
+        if (g?.id !== grupo.jid) log(g ? `avisos al grupo «${g.subject}»` : `no encontré el grupo «${C.grupo}»: los avisos van al chat «Tú»`)
+        grupo.jid = g?.id || ''
+      } catch (e) { log('grupos:', e.message) }
+    }
+    return grupo.jid || propio()
+  }
   let enviandoAvisos = false
   async function avisosAhora() {
     if (!C.avisos || enviandoAvisos || !propio()) return
     enviandoAvisos = true
     try {
       const { avisos = [] } = await nucleo('/avisos')
+      const a_quien = avisos.length ? await destino() : ''
       for (const a of avisos) {
-        const m = await sock.sendMessage(propio(), { text: a, linkPreview: null }).catch((e) => log('aviso:', e.message))
+        const m = await sock.sendMessage(a_quien, { text: a, linkPreview: null }).catch((e) => log('aviso:', e.message))
         if (m?.key?.id) enviadosBot.add(m.key.id)
         await dormir(1500)
       }

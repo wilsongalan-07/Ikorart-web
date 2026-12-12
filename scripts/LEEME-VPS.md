@@ -245,6 +245,17 @@ Sesiones en `/var/lib/ikorart-bot`, claves en `/etc/ikorart/bot.env` (solo root 
 dependencias en `/opt/ikorart-bot`. Recursos: unos 200 MB de memoria en total y casi nada de procesador. Cuando GitHub trae una versión nueva del bot,
 se reinicia solo. En el panel se ve si cada red está vinculada, y se puede apagar cada una por separado.
 
+### Grupo de registro «Bot Registro Ikorart»
+
+El bot manda al grupo de WhatsApp **Bot Registro Ikorart** cada comanda nueva, quién pide una persona y,
+mirando los pedidos cada minuto, cada cambio de estado: pago por verificar, pago confirmado, en
+preparación, en camino, entregado o cancelado (también los pedidos nuevos de la web o la tienda).
+El número del negocio tiene que estar en el grupo y el nombre debe ser ese (no importan mayúsculas ni
+acentos). En el grupo el bot solo escribe: no lee ni contesta. Si no encuentra el grupo, los avisos van
+al chat «Tú». Para usar otro grupo: `WA_GRUPO_REGISTRO=Nombre del grupo` en `/etc/ikorart/bot.env`
+(vacío = chat «Tú»); para no avisar cambios de pedidos: `REGISTRO_PEDIDOS=0`. Luego
+`systemctl restart ikorart-bot ikorart-bot-whatsapp`.
+
 ## Negocio: pedidos, clientes, inventario y finanzas
 
 `negocio-vps.sh` instala en la base de datos lo que usa **Panel → Negocio** (`supabase/negocio.sql`). Es seguro
