@@ -21,14 +21,35 @@ TARGET = {
     'resenas': 4.4, 'resena-texto': 6.4, 'vuelta': 5.6, 'palabra': 99, 'fin': 4.3,
 }
 
+# versión corta para Reels (python3 demo/posproduccion-historia.py --60): mismas tomas, más ritmo;
+# una escena con 0 se salta (el salto se funde)
+CORTO = '--60' in sys.argv
+if CORTO:
+    TARGET = {
+        'hola': 2.2, 'bienvenida': 3.0, 'portada': 2.0, 'flor': 4.0, 'casa': 0,
+        'catalogo': 2.6, 'granate': 1.8, 'ficha': 2.2, 'preguntas': 0,
+        'pagos': 2.4, 'calc': 0, 'form': 2.0, 'tarjeta': 2.6, 'entrega': 2.2, 'total': 2.4,
+        'wa-pedido': 2.0, 'orden': 2.8, 'agente': 2.0, 'camino': 2.6, 'llego': 1.8, 'resena-wa': 2.6,
+        'resenas': 1.8, 'resena-texto': 2.8, 'vuelta': 2.0, 'palabra': 6.0, 'fin': 3.0,
+    }
+SUF = '-60' if CORTO else ''
+
 # ------------------------------------------------------------------ mapa de tiempos
 marks = d['marks']
 segs = []
+saltos = []
 fin = 0.0
 for i, (name, t) in enumerate(marks[:-1]):
     e = marks[i + 1][1]
+    # si la escena siguiente se salta, esta termina en su último cambio de página (que no asome la otra)
+    if i + 2 < len(marks) and TARGET.get(marks[i + 1][0], 1) <= 0:
+        pasos = [te for typ, te, _ in d['events'] if typ == 'pasa' and t < te < e]
+        if pasos: e = pasos[-1] + 0.15
     act = e - t
     tg = min(TARGET.get(name, act), act)
+    if tg <= 0:
+        saltos.append(fin)   # escena fuera: aquí se juntan dos tomas
+        continue
     segs.append((t, e, fin, act / tg, name))
     fin += tg
 TOTAL = fin
@@ -44,7 +65,7 @@ events = [e for e in events if e[1] is not None]
 print('duración final', round(TOTAL, 1), 's')
 
 # ------------------------------------------------------------------ 1. ritmo por escena
-inter = HERE + 'inter-h.mp4'
+inter = HERE + f'inter-h{SUF}.mp4'
 if '--sin-ritmo' not in sys.argv:
     lst = []
     for i, (s, e, f0, k, name) in enumerate(segs):
@@ -156,8 +177,12 @@ def bloom():  # la flor recibe la palabra: acorde suave
         o[:len(b)] += b
     return o * 0.55
 
+ultima_tecla = [-1.0]
 for typ, t, data in events:
-    if typ == 'key': place(KEYS[rng.integers(len(KEYS))], t, rng.uniform(0.42, 0.52), rng.uniform(-0.15, 0.15))
+    if typ == 'key':
+        if t - ultima_tecla[0] < 0.075: continue   # a mucha velocidad, no todas las teclas suenan
+        ultima_tecla[0] = t
+        place(KEYS[rng.integers(len(KEYS))], t, rng.uniform(0.42, 0.52), rng.uniform(-0.15, 0.15))
     elif typ == 'click': place(tap(), t, 0.5, 0.05)
     elif typ == 'whoosh': place(whoosh(0.8), t - 0.05, 0.16)
     elif typ == 'pasa': place(whoosh(0.55), t - 0.25, 0.2)
@@ -213,7 +238,7 @@ mix += music
 
 peak = np.max(np.abs(mix)) or 1
 mix = np.tanh(mix / peak * 1.05) * 0.9
-with wave.open(HERE + 'audio-h.wav', 'wb') as w:
+with wave.open(HERE + f'audio-h{SUF}.wav', 'wb') as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype('<i2').tobytes())
 print('audio listo')
 
@@ -230,9 +255,9 @@ def target_at(t):
 
 # el cambio de página ocurre poco después del evento 'pasa': se busca el salto real de imagen
 dec = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', inter, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE)
-out = HERE + 'ikorart-historia.mp4'
+out = HERE + f'ikorart-historia{SUF}.mp4'
 enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SRC_W}x{SRC_H}',
-                        '-r', str(FPS), '-i', '-', '-i', HERE + 'audio-h.wav',
+                        '-r', str(FPS), '-i', '-', '-i', HERE + f'audio-h{SUF}.wav',
                         '-vf', f"fade=t=in:st=0:d=0.4,fade=t=out:st={TOTAL - 0.7:.2f}:d=0.7",
                         '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
                         '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
@@ -250,7 +275,9 @@ while True:
     t = i * dt
     a0 = np.frombuffer(buf, np.uint8).reshape(SRC_H, SRC_W, 3)
     # salto de página: la imagen cambia de golpe cerca de un evento 'pasa'
-    if prev is not None and fundir is None and any(c - 0.1 <= t <= c + 1.2 for c in cortes):
+    if prev is not None and fundir is None and any(abs(t - j) < dt / 2 for j in saltos):
+        fundir = (prev_out, t)
+    elif prev is not None and fundir is None and any(c - 0.1 <= t <= c + 1.2 for c in cortes):
         diff = np.abs(a0[::16, ::16].astype(np.int16) - prev[::16, ::16].astype(np.int16)).mean()
         if diff > 28:
             fundir = (prev_out, t)
@@ -278,7 +305,7 @@ enc.stdin.close(); enc.wait(); dec.wait()
 print('fotogramas', i, '→', out)
 
 # volumen estándar para redes (-14 LUFS), sin tocar la imagen
-final = HERE + 'ikorart-historia-final.mp4'
+final = HERE + f'ikorart-historia{SUF}-final.mp4'
 subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', out, '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
                 '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final], check=True)
 print('listo →', final)
