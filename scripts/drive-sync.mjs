@@ -225,6 +225,11 @@ async function main() {
     log(`pasado a la web desde Drive: ${hay} filas`)
   }
   const ahora = Date.now()
+  // deja constancia para el panel (Negocio → Finanzas → Copia en Google Drive)
+  await db('negocio_ajustes?on_conflict=clave', {
+    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ clave: 'drive_ultima', valor: new Date(ahora).toISOString() }),
+  }).catch((e) => log('aviso: no pude anotar la hora de la copia:', e.message))
   writeFileSync(ESTADO, JSON.stringify({
     huella: hay ? '' : huella,                    // si se importó algo, la próxima vuelta reescribe la hoja
     enviado: cambio ? ahora : est.enviado, vistos: [...vistos].slice(-2000),

@@ -258,3 +258,12 @@
 .ng-pasos { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; color: var(--rs-cream-soft); font-size: 14px; line-height: 1.55; }
 .ng-pasos b { color: var(--rs-cream); font-weight: 500; }
 .ng-pasos code { font-size: 12.5px; padding: 2px 6px; border-radius: 4px; background: rgba(248, 230, 210, 0.08); color: var(--rs-cream); overflow-wrap: anywhere; }
+.ng-drive__estado { margin: 0; font-size: 14px; line-height: 1.5; color: var(--rs-cream-soft); }
+.ng-drive__estado b { color: var(--rs-cream); font-weight: 500; }
+.ng-drive__estado.is-ok { color: #b9e3c8; }
+.ng-drive__estado.is-viejo { color: #f3b8a8; }
+.ng-drive__estado code { font-size: 12.5px; padding: 2px 6px; border-radius: 4px; background: rgba(248, 230, 210, 0.08); color: var(--rs-cream); overflow-wrap: anywhere; }
+.ng-pasos-d summary { cursor: pointer; padding: 10px 0; min-height: 44px; font: 500 11px/1.4 var(--rs-sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--rs-cream-soft); }
+.ng-pasos-d summary:hover { color: var(--rs-cream); }
+.ng-pasos-d[open] summary { margin-bottom: 8px; }
+.ng-pasos-d .ng-entrada__acc { margin-top: 14px; }

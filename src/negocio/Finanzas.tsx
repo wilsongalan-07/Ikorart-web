@@ -2,7 +2,7 @@
  * Negocio → Finanzas: lo cobrado (pedidos pagados, por la fecha de pago) contra lo gastado (gastos y lo pagado a
  * los motorizados), la ganancia y el margen; el saldo de cada cuenta y el cierre de cada mes.
  */
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTasa } from '../tasa'
 import { Barras, Cifra, LineaDias } from '../panel-graficas'
 import type { Comun } from './PanelNegocio'
@@ -199,7 +199,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
         <p className="pn-nota ng-nota-0">«En tablas» es cuando lo ganado y lo gastado quedan a menos del 2 % de diferencia.</p>
       </section>
 
-      <CopiaDrive />
+      <CopiaDrive pedir={pedir} />
     </>
   )
 }
@@ -312,9 +312,26 @@ function NuevoGasto({ pedir, tasa, listo }: { pedir: Comun['pedir']; tasa: numbe
   )
 }
 
-/** Instrucciones de la copia en Google Drive, con el script listo para copiar (no lleva claves: la clave la crea la Hoja). */
-function CopiaDrive() {
+/** Copia en Google Drive: si el servidor ya copió, lo dice; si no, muestra cómo conectarla. */
+function CopiaDrive({ pedir }: { pedir: Comun['pedir'] }) {
   const [copiado, setCopiado] = useState<'' | 'ok' | 'error'>('')
+  const [ultima, setUltima] = useState<number | null | undefined>(undefined) // undefined = cargando
+  const [, tic] = useState(0)
+
+  useEffect(() => {
+    let vivo = true
+    const leer = async () => {
+      try {
+        const r = await pedir('/rest/v1/negocio_ajustes?select=valor&clave=eq.drive_ultima')
+        const f: { valor: string }[] = r.ok ? await r.json() : []
+        if (vivo) setUltima(f[0] ? new Date(f[0].valor).getTime() : null)
+      } catch { if (vivo) setUltima(null) }
+    }
+    leer()
+    const t = window.setInterval(() => { leer(); tic((x) => x + 1) }, 60000)
+    return () => { vivo = false; clearInterval(t) }
+  }, [pedir])
+
   const copiar = async () => {
     try {
       const { default: script } = await import('../../drive/ikorart-drive.gs?raw')
@@ -323,25 +340,43 @@ function CopiaDrive() {
     } catch { setCopiado('error') }
     window.setTimeout(() => setCopiado(''), 4000)
   }
+
+  const min = ultima ? Math.max(0, Math.round((Date.now() - ultima) / 60000)) : null
+  const conectada = ultima != null
+  const al_dia = min != null && min <= 10
+  const hace = min == null ? '' : min < 1 ? 'hace un momento' : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`
+
   return (
     <section className="pn-marco pn-card ng-drive">
       <h2>Copia en Google Drive</h2>
+      {ultima === undefined ? <p className="pn-nota ng-nota-0">Comprobando…</p> : conectada ? (
+        <p className={`ng-drive__estado${al_dia ? ' is-ok' : ' is-viejo'}`} role="status">
+          {al_dia ? <>Conectada. Última copia <b>{hace}</b>; se actualiza sola cada 2 minutos.</>
+            : <>Última copia <b>{hace}</b>. Debería ser cada 2 minutos: en el servidor revisa con <code>bash /opt/ikorart/scripts/negocio-vps.sh estado</code>.</>}
+        </p>
+      ) : (
+        <p className="pn-nota ng-nota-0">
+          Aún no hay copias. Una Hoja de cálculo en tu Drive recibe cada 2 minutos los pedidos, clientes, inventario, gastos y cuentas.
+        </p>
+      )}
       <p className="pn-nota ng-nota-0">
-        Una Hoja de cálculo en tu Drive recibe cada 2 minutos los pedidos, clientes, inventario, gastos y cuentas. Si la
-        página falla, anota ahí en «Pedidos sin web» o «Gastos sin web» y el servidor lo pasa solo cuando vuelve.
+        Si la página falla, anota en «Pedidos sin web» o «Gastos sin web» de la Hoja y el servidor lo pasa solo cuando vuelve.
       </p>
-      <ol className="ng-pasos">
-        <li>En Drive: <b>Nuevo → Hojas de cálculo</b>. Ponle «Ikorart · Negocio».</li>
-        <li><b>Extensiones → Apps Script</b>. Borra lo que haya y pega el script (botón de abajo). Guarda.</li>
-        <li>Elige la función <b>instalar</b> y pulsa <b>Ejecutar</b>. Acepta los permisos. El registro muestra la clave: no la compartas.</li>
-        <li><b>Implementar → Nueva implementación → Aplicación web</b>. Ejecutar como: Yo. Acceso: Cualquier usuario. Copia la URL.</li>
-        <li>En el servidor: <code>bash /opt/ikorart/scripts/negocio-vps.sh drive</code> y pega la URL y la clave.</li>
-      </ol>
-      <div className="ng-entrada__acc">
-        <button type="button" className="ik-btn ik-btn--solid" onClick={copiar}>
-          {copiado === 'ok' ? 'Script copiado' : copiado === 'error' ? 'No se pudo copiar' : 'Copiar el script'}
-        </button>
-      </div>
+      <details className="ng-pasos-d" open={ultima === null}>
+        <summary>{conectada ? 'Ver cómo se conectó (o conectarla otra vez)' : 'Cómo conectarla'}</summary>
+        <ol className="ng-pasos">
+          <li>En Drive: <b>Nuevo → Hojas de cálculo</b>. Ponle «Ikorart · Negocio».</li>
+          <li>En Chrome con «Sitio de escritorio» y la traducción apagada: <b>Extensiones → Apps Script</b>. Borra lo que haya y pega el script (botón de abajo). Guarda.</li>
+          <li>Elige la función <b>instalar</b> y pulsa <b>Ejecutar</b>. Acepta los permisos. El registro muestra la clave: no la compartas.</li>
+          <li><b>Implementar → Nueva implementación → Aplicación web</b>. Ejecutar como: Yo. Acceso: Cualquier usuario. Copia la URL.</li>
+          <li>En el servidor: <code>bash /opt/ikorart/scripts/negocio-vps.sh drive</code> y pega la URL y la clave.</li>
+        </ol>
+        <div className="ng-entrada__acc">
+          <button type="button" className="ik-btn" onClick={copiar}>
+            {copiado === 'ok' ? 'Script copiado' : copiado === 'error' ? 'No se pudo copiar' : 'Copiar el script'}
+          </button>
+        </div>
+      </details>
     </section>
   )
 }
