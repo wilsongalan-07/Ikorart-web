@@ -283,6 +283,8 @@ export function crearConector(sock, { propio = () => '' } = {}) {
   }
 
   let enviandoSalientes = false
+  // Confirmación del pago y reseña al entregar: salen AUNQUE el equipo haya escrito en ese chat (no miran
+  // humanoHasta) y a cualquier hora. Son las únicas excepciones a la pausa de 12 horas.
   async function salientesAhora() {
     if (enviandoSalientes) return
     enviandoSalientes = true

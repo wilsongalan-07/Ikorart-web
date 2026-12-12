@@ -258,7 +258,8 @@ ignora. Cualquiera que esté en el grupo puede hacerlo: que sea solo del equipo.
 
 **Al cliente** (a cualquier hora, si ese cliente nos escribió por WhatsApp): cuando el pedido queda pagado, la
 confirmación (día y entrega); cuando se marca entregado, el agradecimiento («estuvimos y estaremos siempre a tu
-orden») con el enlace para dejar su reseña. Para apagar ambos: `RESENA_AL_PAGAR=0`.
+orden») con el enlace para dejar su reseña. Estos dos salen aunque alguien del equipo haya escrito en ese
+chat (son las únicas excepciones a la pausa de 12 horas). Para apagar ambos: `RESENA_AL_PAGAR=0`.
 **Bienvenida:** a quien escribe por primera vez, aunque el bot esté fuera de su horario, le manda un saludo
 con el enlace de la web (una sola vez). Para apagarlo: `BIENVENIDA=0`. Ambas en `/etc/ikorart/bot.env`.
 
