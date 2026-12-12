@@ -3,3 +3,5 @@ raw/
 *.wav
 run*.json
 segs.txt
+segs-h.txt
+raw/

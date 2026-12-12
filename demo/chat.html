@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!-- Chat simulado solo para grabar el video (demo/grabar-historia.cjs). No forma parte de la web.
+     Los datos que aparecen son ficticios. Lo maneja el guion con window.__chat. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chat</title>
+<style>
+  @font-face { font-family: Inter; src: url(/fonts/inter-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { height: 100%; background: #0b141a; color: #e9edef; font: 15.5px/1.38 Inter, 'Noto Color Emoji', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden }
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column }
+  .sb { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-weight: 600; font-size: 14px; background: #1f2c34 }
+  .sb .ic { display: flex; gap: 6px; align-items: center }
+  .sb .bat { width: 24px; height: 11px; border: 1.5px solid #e9edef; border-radius: 3px; position: relative; opacity: .9 }
+  .sb .bat::after { content: ''; position: absolute; inset: 1.5px; right: 5px; background: #e9edef; border-radius: 1px }
+  header { height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 6px; background: #1f2c34; box-shadow: 0 1px 0 rgba(0,0,0,.25); z-index: 2 }
+  header .back { width: 30px; text-align: center; font-size: 22px; color: #aebac1 }
+  .av { width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #6b1236, #3a0619 70%); display: grid; place-items: center; flex: none }
+  .av img { width: 70%; height: auto }
+  header .who { flex: 1; min-width: 0 }
+  header .n { font-weight: 600; font-size: 16.5px; display: flex; align-items: center; gap: 5px }
+  header .n .v { width: 15px; height: 15px; border-radius: 50%; background: #25d366; display: inline-grid; place-items: center; font-size: 10px; color: #0b141a; font-weight: 800 }
+  header .s { font-size: 13px; color: #8696a0; height: 18px; transition: color .2s }
+  header .s.typing { color: #25d366 }
+  header .acts { display: flex; gap: 22px; color: #aebac1; font-size: 19px; padding-right: 6px }
+  .wall { flex: 1; overflow-y: auto; padding: 12px 14px 10px; scroll-behavior: smooth;
+    background-color: #0b141a;
+    background-image: radial-gradient(rgba(255,255,255,.028) 1.2px, transparent 1.3px), radial-gradient(rgba(255,255,255,.02) 1px, transparent 1.1px);
+    background-size: 26px 26px, 17px 17px; background-position: 0 0, 9px 13px }
+  .wall::-webkit-scrollbar { display: none }
+  .day { align-self: center; margin: 10px auto 12px; width: max-content; padding: 6px 12px; border-radius: 8px; background: #182229; color: #8696a0; font-size: 12.5px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase }
+  .enc { margin: 4px auto 14px; max-width: 88%; padding: 8px 12px; border-radius: 8px; background: #182229; color: #ffd279; font-size: 12.5px; text-align: center; line-height: 1.4 }
+  .m { display: flex; margin: 2px 0 }
+  .m.out { justify-content: flex-end }
+  .m + .m.first { margin-top: 10px }
+  .b { position: relative; max-width: 82%; padding: 6px 9px 7px 10px; border-radius: 10px; background: #202c33; box-shadow: 0 1px .5px rgba(0,0,0,.13); white-space: pre-wrap; overflow-wrap: anywhere }
+  .out .b { background: #005c4b }
+  .m.first.in .b { border-top-left-radius: 0 }
+  .m.first.out .b { border-top-right-radius: 0 }
+  .m.first.in .b::before, .m.first.out .b::before { content: ''; position: absolute; top: 0; width: 9px; height: 13px; background: inherit }
+  .m.first.in .b::before { left: -8px; clip-path: polygon(0 0, 100% 0, 100% 100%) }
+  .m.first.out .b::before { right: -8px; clip-path: polygon(0 0, 100% 0, 0 100%) }
+  .b .t { float: right; margin: 8px 0 -5px 12px; font-size: 11px; color: rgba(233,237,239,.6); display: inline-flex; align-items: center; gap: 3px; line-height: 1 }
+  .b .ck { color: #53bdeb; font-size: 13px; letter-spacing: -4px; padding-right: 4px }
+  .b a { color: #53bdeb; text-decoration: underline; text-underline-offset: 2px }
+  .b a.tap { background: rgba(83,189,235,.25); border-radius: 3px }
+  .b strong { font-weight: 700 }
+  .pv { display: block; margin: -2px -5px 6px -6px; border-radius: 7px; overflow: hidden; background: rgba(0,0,0,.18); white-space: normal; text-decoration: none !important; color: inherit !important }
+  .pv img { display: block; width: 100%; height: 150px; object-fit: cover }
+  .pv .tx { padding: 8px 10px 9px }
+  .pv .ti { font-weight: 600; font-size: 14px; color: #e9edef }
+  .pv .de { font-size: 13px; color: #aebac1; margin-top: 2px; line-height: 1.3 }
+  .pv .do { font-size: 12px; color: #8696a0; margin-top: 4px }
+  .rc { width: 250px; white-space: normal; margin: -2px -5px 4px -6px; border-radius: 7px; overflow: hidden; background: #f4f5f7; color: #1d2733 }
+  .rc .hd { background: #b0123a; color: #fff; padding: 10px 14px; font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center }
+  .rc .ok { text-align: center; padding: 14px 12px 6px }
+  .rc .ok i { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1fa463; color: #fff; font-style: normal; font-size: 22px; font-weight: 800 }
+  .rc .ok p { margin-top: 7px; font-weight: 700; font-size: 15px }
+  .rc .mo { text-align: center; font-size: 24px; font-weight: 800; letter-spacing: -.01em; padding: 2px 0 10px }
+  .rc dl { padding: 0 14px 12px; font-size: 12.5px }
+  .rc dl div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid #e3e6ea }
+  .rc dt { color: #6b7684 } .rc dd { font-weight: 600; text-align: right }
+  .typ { display: none; margin: 8px 0 2px }
+  .typ.on { display: flex }
+  .typ .b { display: flex; gap: 4px; padding: 12px 14px }
+  .typ i { width: 7px; height: 7px; border-radius: 50%; background: #8696a0; animation: dot 1.2s infinite ease-in-out }
+  .typ i:nth-child(2) { animation-delay: .15s } .typ i:nth-child(3) { animation-delay: .3s }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .5 } 30% { transform: translateY(-4px); opacity: 1 } }
+  .pop { animation: pop .32s cubic-bezier(.2,.9,.3,1.15) both }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.96) } to { opacity: 1; transform: none } }
+  footer { display: flex; align-items: flex-end; gap: 7px; padding: 7px 8px 12px; background: #0b141a }
+  .in-wrap { flex: 1; display: flex; align-items: flex-end; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 24px; background: #1f2c34 }
+  .in-wrap .em, .in-wrap .cl { color: #8696a0; font-size: 21px; padding-bottom: 12px }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: none; color: #e9edef; font: inherit; font-size: 16.5px; line-height: 1.35; padding: 13px 0 12px; max-height: 170px; overflow-y: auto; height: 46px }
+  textarea::placeholder { color: #8696a0 }
+  textarea::-webkit-scrollbar { display: none }
+  .send { width: 48px; height: 48px; border-radius: 50%; background: #00a884; display: grid; place-items: center; flex: none; border: 0; color: #0b141a; transition: transform .15s }
+  .send:active { transform: scale(.9) }
+  .send svg { width: 22px; height: 22px }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sb"><span id="reloj">3:30</span><span class="ic"><span>▂▄▆</span><span class="bat"></span></span></div>
+  <header>
+    <span class="back">←</span>
+    <span class="av"><img src="/demo-isotipo.png" alt=""></span>
+    <div class="who"><div class="n">Ikorart Estudio Floral <span class="v">✓</span></div><div class="s" id="estado">Cuenta de empresa</div></div>
+    <div class="acts"><span>⋮</span></div>
+  </header>
+  <main class="wall" id="wall">
+    <div class="enc">🔒 Los mensajes están cifrados de extremo a extremo.</div>
+    <div id="lista"></div>
+    <div class="typ" id="typ"><div class="b"><i></i><i></i><i></i></div></div>
+  </main>
+  <footer>
+    <div class="in-wrap"><span class="em">☺</span><textarea id="caja" rows="1" placeholder="Mensaje"></textarea><span class="cl">📎</span></div>
+    <button class="send" id="enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z"/></svg></button>
+  </footer>
+</div>
+<script>
+(() => {
+  const KEY = 'demo:chat'
+  const lista = document.getElementById('lista'), wall = document.getElementById('wall')
+  let adjunto = null
+  const caja = document.getElementById('caja'), estado = document.getElementById('estado')
+  const typ = document.getElementById('typ')
+  let st = JSON.parse(localStorage.getItem(KEY) || '{"items":[],"hora":"3:30 p. m."}')
+  const guardar = () => localStorage.setItem(KEY, JSON.stringify(st))
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  // formato de WhatsApp: *negrita* y enlaces
+  const fmt = (s) => esc(s)
+    .replace(/(^|[\s(«“])\*([^*\n]+)\*/g, '$1<strong>$2</strong>')
+    .replace(/(https?:\/\/[^\s<]+[^\s<.,)])/g, '<a href="$1">$1</a>')
+  const reloj = () => { document.getElementById('reloj').textContent = st.hora.replace(/ [ap]\. m\./, '') }
+
+  function nodo(it, animar) {
+    let el
+    if (it.tipo === 'dia') {
+      el = document.createElement('div'); el.className = 'day'; el.textContent = it.texto
+    } else {
+      el = document.createElement('div')
+      const prev = lista.lastElementChild
+      const first = !prev || !prev.classList.contains(it.lado)
+      el.className = `m ${it.lado}${first ? ' first' : ''}`
+      const b = document.createElement('div'); b.className = 'b'
+      let html = ''
+      if (it.preview) html += `<a class="pv" href="${it.preview.url}"><img src="${it.preview.img}" alt=""><div class="tx"><div class="ti">${esc(it.preview.titulo)}</div><div class="de">${esc(it.preview.desc)}</div><div class="do">${esc(it.preview.dominio)}</div></div></a>`
+      if (it.recibo) {
+        const r = it.recibo
+        html += `<div class="rc"><div class="hd"><span>Pago Móvil</span><span>${esc(r.banco)}</span></div><div class="ok"><i>✓</i><p>Operación exitosa</p></div><div class="mo">Bs ${esc(r.monto)}</div><dl>${r.filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`
+      }
+      if (it.texto) html += fmt(it.texto)
+      html += `<span class="t">${esc(it.hora)}${it.lado === 'out' ? '<span class="ck">✓✓</span>' : ''}</span>`
+      b.innerHTML = html
+      el.appendChild(b)
+    }
+    if (animar) el.classList.add('pop')
+    lista.appendChild(el)
+    return el
+  }
+  const bajar = (suave = true) => { wall.style.scrollBehavior = suave ? 'smooth' : 'auto'; wall.scrollTop = wall.scrollHeight }
+  st.items.forEach((it) => nodo(it, false))
+  reloj(); requestAnimationFrame(() => bajar(false))
+
+  function poner(it) { it.hora = it.hora || st.hora; st.items.push(it); guardar(); const el = nodo(it, true); requestAnimationFrame(() => bajar()); return el }
+
+  const ajustar = () => { caja.style.height = '46px'; caja.style.height = Math.min(caja.scrollHeight, 170) + 'px'; caja.scrollTop = caja.scrollHeight }
+  caja.addEventListener('input', ajustar)
+  function enviar() {
+    const t = caja.value.trim(); if (!t) return
+    caja.value = ''; ajustar(); poner({ lado: 'out', texto: t, ...(adjunto ? { recibo: adjunto } : {}) }); adjunto = null
+  }
+  document.getElementById('enviar').addEventListener('click', enviar)
+  // un enlace del chat abre la página (lo sigue el guion)
+  wall.addEventListener('click', (e) => { const a = e.target.closest('a'); if (a) { e.preventDefault(); a.classList.add('tap'); window.__abrir = a.href } })
+
+  window.__chat = {
+    hora(h) { st.hora = h; guardar(); reloj() },
+    dia(t) { poner({ tipo: 'dia', texto: t }) },
+    escribiendo(on) { estado.textContent = on ? 'escribiendo…' : 'en línea'; estado.classList.toggle('typing', on); typ.classList.toggle('on', on); if (on) bajar() },
+    enLinea() { estado.textContent = 'en línea'; estado.classList.remove('typing') },
+    recibir(texto, extra = {}) { this.escribiendo(false); return poner({ lado: 'in', texto, ...extra }) },
+    mandar(texto, extra = {}) { return poner({ lado: 'out', texto, ...extra }) },
+    redactar(t) { caja.value = t; ajustar(); caja.focus(); caja.setSelectionRange(t.length, t.length) },
+    adjuntar(r) { adjunto = r },
+    reiniciar() { st = { items: [], hora: '3:30 p. m.' }; guardar(); lista.innerHTML = '' },
+  }
+})()
+</script>
+</body>
+</html>
