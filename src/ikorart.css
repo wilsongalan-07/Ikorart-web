@@ -28,6 +28,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ik-noir); color: var(--rs-cream); }
 body { font-family: var(--rs-sans); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: clip; caret-color: var(--ik-champ); }
+/* Safari anterior a la 16 no conoce «clip»: sin esto la página se podía correr hacia los lados */
+@supports not (overflow: clip) { html, body { overflow-x: hidden; } }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: clip; }
@@ -691,6 +693,12 @@ input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.85) sep
 .ik-foot__cols dd { margin: 0; font: 400 19px/1.35 var(--rs-serif); }
 .ik-foot__cols a { text-decoration: none; background-image: linear-gradient(currentColor, currentColor); background-size: 0 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size 0.5s var(--ik-ease), color 0.25s ease; }
 .ik-foot__cols a:hover { color: var(--ik-champ); background-size: 100% 1px; }
+/* enlaces a redes: el logo va al lado y el subrayado solo bajo el texto */
+.ik-foot__cols a:has(.ik-red) { display: inline-flex; align-items: center; gap: 9px; background: none; }
+.ik-foot__cols a:has(.ik-red) span { background-image: linear-gradient(currentColor, currentColor); background-size: 0 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size 0.5s var(--ik-ease); }
+.ik-foot__cols a:has(.ik-red):hover span { background-size: 100% 1px; }
+.ik-red { flex: none; width: 1.15em; height: 1.15em; opacity: 0.9; transition: opacity 0.25s ease, transform 0.4s var(--ik-ease); }
+a:hover > .ik-red { opacity: 1; transform: translateY(-1px); }
 .ik-foot__c { max-width: var(--ik-max); margin: clamp(48px, 6vw, 80px) auto 0; padding-top: 20px; border-top: 1px solid var(--ik-line); font-size: 12.5px; color: var(--rs-cream-soft); }
 
 /* ----------------------------------------------------- botón flotante */

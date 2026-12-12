@@ -8,7 +8,7 @@ import { MARCA, horarioTexto, igLink, waLink } from './ikorart.config'
 import { registrar, registrarVista } from './metricas'
 import { TasaProvider } from './tasa'
 import { TasaCorta } from './pedido'
-import { FabWhatsApp, Flecha, INICIO_URL, PAGINAS, Pie, useLenis, usePrefersReducedMotion, useRevelar, type PaginaId } from './comun'
+import { FabWhatsApp, Flecha, IconoInstagram, IconoWhatsApp, INICIO_URL, PAGINAS, Pie, useLenis, usePrefersReducedMotion, useRevelar, type PaginaId } from './comun'
 export { PAGINAS, type PaginaId }
 import logoCrema from './assets/logo-crema.png'
 import isotipoCrema from './assets/isotipo-crema.png'
@@ -86,10 +86,10 @@ export function Menu({ actual, lenis, flotante }: { actual: PaginaId; lenis?: Re
         </nav>
         <div className="ik-menu__pie">
           <a href={waLink('Hola Ikorart')} target="_blank" rel="noopener" onClick={() => registrar('whatsapp', { desde: 'menu' })}>
-            WhatsApp {MARCA.whatsappVisible} <Flecha />
+            <IconoWhatsApp /> WhatsApp {MARCA.whatsappVisible} <Flecha />
           </a>
           <a href={igLink} target="_blank" rel="noopener" onClick={() => registrar('instagram', { desde: 'menu' })}>
-            Instagram @{MARCA.instagram} <Flecha />
+            <IconoInstagram /> Instagram @{MARCA.instagram} <Flecha />
           </a>
           <p>Atendemos de {horarioTexto}</p>
         </div>
