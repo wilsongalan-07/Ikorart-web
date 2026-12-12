@@ -35,7 +35,7 @@ type Oyente = {
 
 const oyentes = new Set<Oyente>()
 let estado: EstadoJardin | null = null
-let palabras: string[] = [] // las de la flor actual (las más recientes), para quien llegue tarde
+let palabras: string[] = [] // las más recientes, para quien llegue tarde
 let vistas = 0 // id de la última palabra que ya repartimos
 let timer = 0
 let vivo = false
@@ -52,10 +52,9 @@ async function leerEstado(): Promise<EstadoJardin> {
   return { ...VACIO, ...e, crecidas: Array.isArray(e?.crecidas) ? e.crecidas : [] }
 }
 
-async function leerPalabras(flor: number, desde: number): Promise<{ id: number; texto: string }[]> {
-  const q = desde > 0
-    ? `flor=eq.${flor}&id=gt.${desde}&order=id.asc&limit=300`
-    : `flor=eq.${flor}&order=id.desc&limit=${EN_FLOR}`
+// las palabras más recientes de todas las flores: la flor de la portada no se vacía al llegar a la meta
+async function leerPalabras(desde: number): Promise<{ id: number; texto: string }[]> {
+  const q = desde > 0 ? `id=gt.${desde}&order=id.asc&limit=300` : `order=id.desc&limit=${EN_FLOR}`
   const r = await fetch(`${base()}/rest/v1/semillas?select=id,texto&${q}`, { headers: cab(), cache: 'no-store' })
   if (!r.ok) throw new Error(`semillas ${r.status}`)
   const l: { id: number; texto: string }[] = await r.json()
@@ -67,15 +66,10 @@ async function ciclo() {
     const e = await leerEstado()
     const anterior = estado
     estado = e
-    if (anterior && e.flor !== anterior.flor) {
-      // la flor se completó: estalla y empieza otra
-      palabras = []
-      vistas = 0
-      oyentes.forEach((o) => o.completa?.(e, anterior))
-    }
+    if (anterior && e.flor !== anterior.flor) oyentes.forEach((o) => o.completa?.(e, anterior))
     oyentes.forEach((o) => o.estado?.(e))
     if (e.ultima > vistas) {
-      const nuevas = await leerPalabras(e.flor, vistas)
+      const nuevas = await leerPalabras(vistas)
       if (nuevas.length) {
         vistas = Math.max(...nuevas.map((x) => x.id))
         const textos = nuevas.map((x) => x.texto)

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import IkorartHero from './IkorartHero'
-import FloresCrecidas from './FloresCrecidas'
 import { MARCA } from './ikorart.config'
 import { CATALOGO_URL, FabWhatsApp, Flecha, Pie, makeGrain, useLenis, usePrefersReducedMotion } from './comun'
 import { registrar, registrarVista } from './metricas'
@@ -43,7 +42,6 @@ export default function Inicio() {
       <Menu actual="inicio" lenis={lenis} flotante />
       <main className="rs-root" style={{ ['--rs-grain' as string]: grain }}>
         <IkorartHero reduced={reduced} />
-        <FloresCrecidas />
         <Casa />
       </main>
       <Pie pagina="inicio" />

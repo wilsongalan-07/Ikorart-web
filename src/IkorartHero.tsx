@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { WordFlower } from './WordFlower'
 import { MARCA, waLink } from './ikorart.config'
-import { avance, escucharJardin, type EstadoJardin } from './jardin'
+import { escucharJardin } from './jardin'
 import { CATALOGO_URL, Flecha } from './comun'
 import { registrar } from './metricas'
 import logoCrema from './assets/logo-crema.png'
@@ -25,8 +25,7 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
   const flowerRef = useRef<WordFlower | null>(null)
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [jardin, setJardin] = useState<EstadoJardin | null>(null)
-  const [estallo, setEstallo] = useState<number | null>(null) // número de la flor que acaba de completarse
+  const [count, setCount] = useState(0) // palabras en la flor: una por cada pedido y cada cliente que escribe
 
   /* ------------------------------------------------------------ engine */
   useEffect(() => {
@@ -68,13 +67,12 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
 
     ready.then(() => {
       if (disposed) return
-      // nace como semilla y crece hasta donde va el negocio: cada pedido y cada mensaje es una palabra
-      flower.setGrowth(0, false)
+      // la flor ya está hecha; cada pedido y cada cliente que escribe le suma una palabra (los visitantes no escriben)
+      flower.setGrowth(1, false)
       flower.resize(stage.clientWidth, stage.clientHeight)
       desconectar = escucharJardin({
-        estado: (e) => { flower.setGrowth(e.semillas / Math.max(1, e.meta)); setJardin(e) },
+        estado: (e) => setCount(e.semillas + e.crecidas.reduce((n, c) => n + c.semillas, 0)),
         palabras: (textos) => flower.plantMany(textos),
-        completa: (_e, anterior) => { flower.estallar(); setEstallo(anterior.flor) },
       })
       setStatus('ready')
       ro = new ResizeObserver(() => flower.resize(stage.clientWidth, stage.clientHeight))
@@ -193,14 +191,6 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
     return () => ctx.revert()
   }, [reduced])
 
-  useEffect(() => {
-    if (estallo == null) return
-    const t = setTimeout(() => setEstallo(null), 6000)
-    return () => clearTimeout(t)
-  }, [estallo])
-
-  const pct = avance(jardin?.semillas ?? 0, jardin?.meta ?? 500)
-
   return (
     <section ref={trackRef} className="rs-track" data-status={status} aria-label="Ikorart — una flor hecha de palabras">
       <div ref={stageRef} className="rs-stage">
@@ -236,26 +226,21 @@ export default function IkorartHero({ reduced }: { reduced: boolean }) {
           </div>
         </div>
 
-        <p className="rs-count">
-          <span className="rs-count__n">{pct.texto}</span>
-          <span>{jardin ? `de la flor nº ${jardin.flor}` : 'de la flor'}</span>
+        <p className="rs-count" aria-live="polite">
+          <span className="rs-count__n">{String(count).padStart(4, '0')}</span>
+          <span>palabras en flor</span>
         </p>
 
         <div className="rs-outro">
-          <p>Cada gota de esta flor es alguien que nos escribió o eligió unas flores.</p>
+          <p>Cada palabra aquí es algo que alguien quiso decir con flores.</p>
           <a className="ik-btn ik-btn--solid" href={CATALOGO_URL} onClick={() => registrar('catalogo', { desde: 'portada' })}>
-            Ver catálogo <Flecha dir="e" />
+            Elige cómo decirlo tú: ver catálogo <Flecha dir="e" />
           </a>
         </div>
 
         <div className="rs-hint" aria-hidden="true">
           <span className="rs-hint__in">Desliza para florecer</span>
         </div>
-
-        {/* solo aparece unos segundos cuando una flor se completa */}
-        <p className="rs-semilla" aria-live="polite">
-          {estallo != null && <><em>La flor nº {estallo} floreció.</em> Mírala en <a href="#flores">Flores que crecieron</a>.</>}
-        </p>
 
         {status === 'failed' && (
           <p className="rs-error">Este navegador no puede dibujar la flor de palabras. La página se lee igual de arriba abajo.</p>

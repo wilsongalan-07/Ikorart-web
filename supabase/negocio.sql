@@ -338,7 +338,7 @@ language sql stable security definer set search_path = public as $$
     'meta', coalesce((select meta from actual), public.ajuste_int('jardin_meta', 500)),
     'semillas', coalesce((select semillas from actual), 0),
     'por_ramo', public.ajuste_int('flores_por_ramo', 12),
-    'ultima', coalesce((select max(s.id) from public.semillas s join actual a on s.flor = a.numero), 0),
+    'ultima', coalesce((select max(id) from public.semillas), 0),
     'crecidas', coalesce((select jsonb_agg(jsonb_build_object('n', numero, 'desde', iniciada, 'hasta', completada, 'semillas', semillas) order by numero)
                           from public.flores where completada is not null), '[]'::jsonb)
   )
@@ -493,8 +493,8 @@ revoke all on public.inventario from anon;
 -- la portada: las palabras de la flor que está creciendo (solo el texto)
 grant select (id, flor, texto) on public.semillas to anon;
 drop policy if exists "ver semillas" on public.semillas;
-create policy "ver semillas" on public.semillas for select to anon
-  using (flor = (select numero from public.flores where completada is null order by numero desc limit 1));
+-- la portada muestra las palabras de todas las flores (nombres de ramos y palabras sueltas: sin datos de clientes)
+create policy "ver semillas" on public.semillas for select to anon using (true);
 grant select (numero, completada) on public.flores to anon;
 drop policy if exists "ver flores" on public.flores;
 create policy "ver flores" on public.flores for select to anon using (true);
