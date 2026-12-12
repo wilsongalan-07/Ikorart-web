@@ -307,7 +307,7 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     if (r.respuesta) {                                      // una consulta del panel: responde citando la pregunta
       await sock.sendPresenceUpdate('composing', grupo.jid).catch(() => {})
       await dormir(azar(900, 1800) * ESCALA)
-      const e = await sock.sendMessage(grupo.jid, { text: r.respuesta, linkPreview: null }, { quoted: m }).catch((x) => { log('grupo:', x.message); return null })
+      const e = await sock.sendMessage(grupo.jid, { text: r.respuesta, linkPreview: null }, r.citar === false ? {} : { quoted: m }).catch((x) => { log('grupo:', x.message); return null })
       if (e?.key?.id) enviadosBot.add(e.key.id)
       await sock.sendPresenceUpdate('paused', grupo.jid).catch(() => {})
       return

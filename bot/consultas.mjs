@@ -3,7 +3,11 @@
 // Con los clientes el bot nunca usa nada de esto.
 //
 // entender(texto) → { tipo, periodo } o null si es conversación normal del equipo (no se responde).
-// responder(consulta, { db, tasa }) → texto listo para WhatsApp (negritas, emojis y barras).
+// responder(consulta, { db, tasa, web }) → texto listo para WhatsApp (negritas, emojis y barras).
+// También contesta lo que se le diría a un cliente (precios, delivery, pagos, tasa) y manda la planilla de la
+// comanda para reenviársela a un cliente.
+
+import { ramosNombrados, categoriasNombradas, zonaDe, montoPedido } from './respuestas.mjs'
 
 const TZ = 'America/Caracas'
 const COBRADO = ['pagado', 'preparando', 'en_camino', 'entregado']
@@ -13,6 +17,11 @@ const sinAcentos = (t) => String(t || '').toLowerCase().normalize('NFD').replace
 
 /* ------------------------------------------------------------------ qué preguntaron */
 const TIPOS = [
+  ['comanda', /\b(manda|mandame|mandar|pasa|pasame|dame|envia|enviame|enviar|necesito)( me)? (la |una |el )?(comanda|planilla|plantilla|formulario)\b|^(la )?(comanda|planilla|plantilla|formulario)( para (un|el|la) cliente)?$/],
+  ['pagos', /\b(datos (de|del|para) (pago|pagar|pago movil|zelle|binance|transferencia)|datos bancarios|formas? de pago|metodos? de pago|como (pagan|se paga|nos pagan)|(dame|pasame|manda(me)?) (el |los )?(pago movil|zelle|binance))\b/],
+  ['tasa', /\b(tasa|bcv)\b|\bcuanto (es|son|seria) .{1,20} (en )?(bs|bolivares)\b|\ba como esta (el )?(dolar|euro)\b/],
+  ['delivery', /\b(delivery|deliveries|envios?|domicilio|zonas? de entrega)\b.*\b(cuanto|precio|vale|cuesta|sale|cobra(mos|n)?|tenemos|hacemos|hay|zonas?)\b|\b(delivery|envios?)\b.*\b(a|hasta|para|en)\b(?! (las?|el|eso|camino)\b)|\b(tenemos|hacemos|hacen|hay|cuanto)\b.*\b(delivery|envios?)\b|^(el |los )?(delivery|zonas?( de delivery)?)$|\bcuanto (cuesta|vale|sale|es|cobramos) (el delivery|el envio|llevar|enviar|mandar)\b/],
+  ['precio', /\b(precios?|cuanto (vale|valen|cuesta|cuestan|sale|salen|es el|esta el)|valor del?|lista de precios|que ramos (hay|tenemos))\b|^(el |manda(me)? el |pasame el )?catalogo$/],
   ['ayuda', /^(@?bot|@?asistente|menu|ayuda|comandos|opciones|panel|\?+)$|\b(bot|asistente)\b.*\b(ayuda|menu|opciones|que (puedes|sabes)|comandos)\b|^que (puedes|sabes) hacer/],
   ['resumen', /\b(resumen|reporte|como vamos|como va todo|como estamos|como va la cosa|como va el negocio)\b/],
   ['visitas', /\b(visitas?|visitantes?|metricas?|trafico|entraron|han entrado|ha entrado|entrado a la (pagina|web))\b/],
@@ -28,12 +37,15 @@ const PERIODOS = [
   ['semana', /\bsemana\b/], ['mes', /\bmes\b/], ['anio', /\b(ano|anio)\b/],
 ]
 
-export function entender(texto) {
+export function entender(texto, { ramos = [] } = {}) {
   if (/^\s*\?+\s*$/.test(String(texto))) return { tipo: 'ayuda', periodo: null, texto: '?' }
   const t = sinAcentos(texto).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (!t || t.length > 140) return null
   if (/#[a-z0-9]{4,8}\b/.test(t)) return null                       // trae un código: es una orden de pedido
-  const tipo0 = TIPOS.find(([, re]) => re.test(t))?.[0]
+  let tipo0 = TIPOS.find(([, re]) => re.test(t))?.[0]
+  // «¿Granate?» o «bot granate»: el nombre de un ramo con pregunta o dirigido al bot
+  if (!tipo0 && ramos.length && (/[?¿]/.test(texto) || /^(@?bot|@?asistente)\b/.test(t)) && ramosNombrados(t, ramos).length) tipo0 = 'precio'
+  if (!tipo0 && /^(@?bot|@?asistente)\b./.test(t)) tipo0 = 'ayuda'      // le hablaron al bot y no entendió
   if (!tipo0) return null
   const dias = t.match(/\b(\d{1,3}) dias\b/)
   const periodo = dias ? `dias-${Math.min(365, Math.max(1, Number(dias[1])))}` : PERIODOS.find(([, re]) => re.test(t))?.[0] || null
@@ -113,7 +125,7 @@ const cobradosEntre = (db, d, h, campos = 'codigo,origen,ramo_nombre,cantidad,to
 
 /* ------------------------------------------------------------------ respuestas */
 export async function responder(c, ctx) {
-  const f = { ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes }[c.tipo]
+  const f = { ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes, comanda, pagos, tasa: tasaDia, delivery, precio }[c.tipo]
   if (!f) return null
   try { return await f(c, ctx) }
   catch (e) {
@@ -135,6 +147,12 @@ function ayuda() {
     '📒 *finanzas* — gastos, ganancia y saldo de cada cuenta',
     '📋 *pedidos* — pendientes y entregas de hoy y mañana',
     '⭐ *clientes* — los que más compran',
+    '',
+    '*Lo mismo que le diría a un cliente*',
+    '💐 *precio del Granate* · *precios de rosas* · *catálogo*',
+    '🚚 *delivery a Mañongo* · *zonas de delivery*',
+    '💳 *datos de pago* · 💱 *tasa* · _cuánto es 25$ en bs_',
+    '📝 *mándame la comanda* — la planilla para reenviarle a un cliente',
     '',
     '↩️ _Para marcar un pedido, responde a su comanda con *pagado*, *preparando*, *en camino*, *entregado* o *cancelado*._',
   ])
@@ -414,5 +432,110 @@ async function resumen(c, { db, tasa }) {
     '*🌹 Inventario*',
     agotados || bajos ? `🔴 Agotados: ${agotados} · 🟠 Bajos: ${bajos} → escribe *inventario*` : '🟢 Todo con stock',
     t?.valor ? `\n💱 Tasa BCV: ${n2(t.valor)} Bs` : null,
+  ])
+}
+
+/* ------------------------------------------------------------------ lo que se le diría a un cliente */
+const EMOJI_CAT = { rosas: '🌹', girasoles: '🌻', gerberas: '🌼', lirios: '🤍', mixto: '💐' }
+const emojiCat = (c) => EMOJI_CAT[sinAcentos(c)] || '💐'
+const nombrePago = (p) => (p.id === 'bolivares' ? 'Pago Móvil (bolívares)' : p.id === 'binance' ? 'Binance Pay (USDT)' : p.nombre)
+const enBs = (v, t) => (t?.valor ? ` · Bs ${n2(v * t.valor)}` : '')
+
+async function precio(c, { web, tasa }) {
+  const [{ d, ramos }, t] = await Promise.all([web(), tasa().catch(() => null)])
+  const lista = ramos.filter((r) => !r.oculto)
+  const linea = (x) => `• *${x.nombre}* (${x.flores}) — *${usd(x.precio)}*${enBs(x.precio, t)}${x.disponible === false ? ' · _agotado_' : ''}`
+  const nombrados = ramosNombrados(c.texto, lista)
+  if (nombrados.length) {
+    return junto([
+      ...nombrados.slice(0, 6).flatMap((x) => [
+        `${emojiCat(x.categoria)} *${x.nombre}* · ${x.flores}`,
+        `💵 *${usd(x.precio)}*${enBs(x.precio, t)}`,
+        x.disponible === false ? '🔴 _Agotado por ahora_' : '🟢 Disponible',
+        x.descripcion ? `_${x.descripcion}_` : null,
+        `👉 ${d.sitio.replace(/\/+$/, '')}/catalogo#ramo-${x.id}`,
+        '',
+      ]),
+      t?.valor ? `_Bs a la tasa euro BCV de hoy (${n2(t.valor)})._` : null,
+    ])
+  }
+  const cats = categoriasNombradas(c.texto, lista)
+  const elegidas = cats.length ? cats : [...new Set(lista.map((x) => x.categoria))]
+  return junto([
+    `*💐 ${cats.length ? `Ramos de ${cats.join(' y ').toLowerCase()}` : 'Catálogo y precios'}*`,
+    '',
+    ...elegidas.flatMap((cat) => [`${emojiCat(cat)} *${cat}*`, ...lista.filter((x) => x.categoria === cat).sort((a, b) => a.precio - b.precio).map(linea), '']),
+    t?.valor ? `_Bs a la tasa euro BCV de hoy (${n2(t.valor)})._` : null,
+    `👉 ${d.sitio.replace(/\/+$/, '')}/catalogo`,
+  ])
+}
+
+async function delivery(c, { web }) {
+  const { d } = await web()
+  const z = zonaDe(c.texto, d.zonas || [])
+  if (z) {
+    return junto([
+      `🚚 *Delivery a ${z.lugar}*: *${usd(z.precio)}*`,
+      '_Se suma al total del ramo._',
+      '',
+      '🏠 Retiro en el estudio: *gratis*',
+    ])
+  }
+  const lugar = c.texto.match(/\b(?:a|hasta|para|en) ([a-z0-9 ]{3,40})$/)?.[1]
+  return junto([
+    lugar && !/^(domicilio|la casa|casa)$/.test(lugar) ? `🤔 _«${lugar}» no está en las zonas cargadas: se cotiza aparte (tiene costo adicional)._\n` : null,
+    '*🚚 Delivery en Valencia* · _por zona, se suma al total_',
+    '',
+    ...(d.zonas || []).flatMap((x) => [`*${usd(x.precio)}*`, x.lugares.join(', '), '']),
+    '🏠 Retiro en el estudio: *gratis*',
+  ])
+}
+
+async function pagos(c, { web }) {
+  const { d } = await web()
+  const ps = d.pagos || []
+  const quiere = ps.filter((p) => (p.id === 'bolivares' && /pago movil|bolivares|\bbs\b/.test(c.texto)) || c.texto.includes(sinAcentos(p.id)) || c.texto.includes(sinAcentos(p.nombre)))
+  const lista = quiere.length ? quiere : ps
+  return junto([
+    quiere.length ? null : '*💳 Formas de pago*',
+    quiere.length ? null : '',
+    ...lista.flatMap((p) => [
+      `*${nombrePago(p)}*`,
+      ...(p.datos || []).map((x) => `${x.etiqueta}: ${x.valor}`),
+      '',
+    ]),
+    '_Precios en $; en bolívares a la tasa euro BCV del día. Envíanos la captura del pago por aquí 📸_',
+  ])
+}
+
+async function tasaDia(c, { tasa }) {
+  const t = await tasa().catch(() => null)
+  if (!t?.valor) return '💱 Ahora no logro consultar la tasa del BCV. Intenta en unos minutos.'
+  const monto = montoPedido(c.texto) || Number(c.texto.match(/\b(\d+(?:[.,]\d+)?)\b/)?.[1]?.replace(',', '.')) || null
+  return junto([
+    `💱 *Tasa euro BCV*${t.fecha ? ` _(${diaCorto(diaDe(t.fecha))})_` : ''}: *Bs ${n2(t.valor)}*`,
+    monto ? `💵 ${usd(monto)} = *Bs ${n2(monto * t.valor)}*` : null,
+  ])
+}
+
+// La planilla para reenviarle a un cliente: va sola, sin nada del equipo, para que se pueda reenviar tal cual.
+async function comanda(c, { web }) {
+  const { d } = await web()
+  const pagosTxt = (d.pagos || []).map((p) => (p.id === 'bolivares' ? 'Pago Móvil' : p.id === 'binance' ? 'Binance' : p.nombre)).join(' / ')
+  return junto([
+    `📝 *Comanda ${d.marca?.nombre || 'Ikorart'}*`,
+    'Para agendar tu pedido, respóndeme con estos datos 💐',
+    '',
+    '💐 *Ramo:* ',
+    '🎨 *Color:* ',
+    '🚚 *Delivery o 🏠 retiro:* ',
+    '📍 *Dirección (si es delivery):* ',
+    '📅 *Fecha y hora de entrega:* ',
+    '💌 *Mensaje de la tarjeta:* ',
+    '👤 *Tu nombre:* ',
+    '📱 *Quién recibe y su teléfono:* ',
+    `💳 *Forma de pago:* ${pagosTxt}`,
+    '',
+    `Catálogo: ${String(d.sitio || '').replace(/\/+$/, '')}/catalogo`,
   ])
 }

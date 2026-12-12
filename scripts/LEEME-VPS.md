@@ -269,6 +269,9 @@ entrado a la página?*, *inventario*, *¿cuántas rosas hay?*, *finanzas*, *pedi
 la pregunta, con emojis y barras. Por privado, con los clientes, nunca da esta información. Si dice que no
 tiene permiso para las visitas, corre `bash /opt/ikorart/scripts/negocio-vps.sh`. Para apagarlo:
 `CONSULTAS_GRUPO=0`.
+También contesta en el grupo lo que se le diría a un cliente: *precio del Granate*, *precios de rosas*,
+*catálogo*, *delivery a Mañongo*, *zonas de delivery*, *datos de pago*, *pásame el pago móvil*, *tasa*, *cuánto es
+25$ en bs*. Y con *mándame la comanda* manda la planilla de pedido (sin citar) para reenviársela a un cliente.
 
 Lo más seguro es darle el **enlace de invitación** del grupo: `bash /opt/ikorart/scripts/bot-vps.sh grupo`
 y pegarlo (si el número del negocio no está en el grupo, entra solo con ese enlace). También sirve el

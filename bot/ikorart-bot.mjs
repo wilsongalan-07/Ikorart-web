@@ -427,10 +427,11 @@ export function crearServidor() {
       if (url.pathname === '/grupo' && post) {
         // en el grupo del equipo: preguntas sobre el panel (ventas, visitas, inventario…) u órdenes sobre un pedido
         const b = await leerJson(req)
-        const c = !b.codigo && E.CONSULTAS_GRUPO !== '0' ? entender(b.texto) : null
+        const web = async () => { const d = datosWeb(); return { d, ramos: await ramos(d) } }
+        const c = !b.codigo && E.CONSULTAS_GRUPO !== '0' ? entender(b.texto, { ramos: (await web().catch(() => null))?.ramos || [] }) : null
         if (c) {
-          const respuesta = await consultaPanel(c, { db, tasa: tasaBCV }).catch((e) => { log('consulta del grupo:', e.message); return '⚠️ No pude leer el panel ahora mismo. Intenta en un momento.' })
-          if (respuesta) { log(`grupo: consulta «${c.tipo}»`); return json(res, 200, { respuesta }) }
+          const respuesta = await consultaPanel(c, { db, tasa: tasaBCV, web }).catch((e) => { log('consulta del grupo:', e.message); return '⚠️ No pude leer el panel ahora mismo. Intenta en un momento.' })
+          if (respuesta) { log(`grupo: consulta «${c.tipo}»`); return json(res, 200, { respuesta, citar: c.tipo !== 'comanda' }) }
         }
         return json(res, 200, await ordenDelGrupo(b))
       }
