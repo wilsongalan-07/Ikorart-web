@@ -13,7 +13,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { atender, consultarTasa } from './respuestas.mjs'
+import { atender, bienvenida, confirmacionYResena, consultarTasa } from './respuestas.mjs'
 
 const E = process.env
 const C = {
@@ -166,43 +166,55 @@ async function ultimaComanda(canal, cliente) {
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const nuevoCodigo = () => Array.from({ length: 4 }, () => LETRAS[randomInt(LETRAS.length)]).join('')
 
-// Avisos para el equipo (pedidos nuevos, pagos, alguien pide una persona…): el conector de WhatsApp los manda
-// al grupo de registro (WA_GRUPO_REGISTRO, «Bot Registro Ikorart») o, si no lo encuentra, al chat «Tú».
-export const avisos = []
+// Avisos para el equipo: el conector de WhatsApp los manda al grupo de registro (WA_GRUPO_REGISTRO).
+export const avisos = []      // { texto, codigo }: el conector recuerda a qué pedido es cada aviso (para responderle)
 const quien = (canal, cliente, usuario) => {
   const num = String(cliente).endsWith('@s.whatsapp.net') ? `+${String(cliente).split('@')[0]}` : ''
   return canal === 'instagram' ? `Instagram${usuario ? ` @${usuario}` : ''}` : `WhatsApp ${[usuario, num].filter(Boolean).join(' · ')}`
 }
-export function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avisos.length > 30) avisos.shift() }
+export function avisarEquipo(texto, codigo = null) { avisos.push({ texto: texto.slice(0, 1500), codigo }); if (avisos.length > 30) avisos.shift() }
 
-// Registro de pedidos para el equipo: cada minuto mira los pedidos (panel → Negocio) y avisa cuando cambian
-// de estado (pago por verificar, pago confirmado, en preparación, en camino, entregado, cancelado) y cuando
-// entra uno nuevo que no vino del bot (web, tienda, teléfono). Las comandas del bot ya se avisan al crearse.
-// Al grupo salen: la comanda nueva (pendiente), el pago por verificar, la comanda ya pagada y cada paso
-// después (preparando, en camino, entregado), y los cancelados que ya habían salido.
+// Mensajes del bot a un cliente que no son respuesta a algo que escribió (hoy: la confirmación con la reseña).
+// Solo a quien ya nos escribió por WhatsApp; el conector los manda despacio, como los demás.
+export const salientes = []   // { canal, cliente, texto }
+
+// Registro de pedidos para el equipo (grupo de WhatsApp): cada minuto mira los pedidos y avisa cuando
+// cambian de estado. El equipo también puede cambiarlos desde el grupo (ver ordenDelGrupo).
 const ESTADOS = {
-  pendiente: '🆕 *Pedido pendiente*', por_verificar: '💸 *Pago por verificar*', pagado: '🛍️ *Comanda lista y pagada*',
-  preparando: '💐 *En preparación*', en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*',
+  pendiente: '🆕 Nueva comanda', por_verificar: '💸 Pago por verificar', pagado: '✅ Venta realizada',
+  preparando: '💐 En preparación', en_camino: '🛵 En camino', entregado: '🎉 Entregado', cancelado: '❌ Cancelado',
 }
 const SALE = ['pendiente', 'por_verificar', 'pagado', 'preparando', 'en_camino', 'entregado', 'cancelado']
 const METODOS = { pago_movil: 'Pago móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro' }
+const ORIGENES = { whatsapp: 'WhatsApp', instagram: 'Instagram', web: 'Web', tienda: 'Tienda', telefono: 'Teléfono', otro: 'Otro' }
 const usd = (n) => `$${Number(n || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 })}`
+const diaDe = (p) => {
+  const dia = p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''
+  return [dia, p.para_hora || p.para_texto].filter(Boolean).join(' · ')
+}
+// La comanda ordenada, con un emoji por línea
 export function lineaPedido(p) {
   const nombre = [p.cliente_nombre, p.cliente_telefono].filter(Boolean).join(' · ') || p.cliente_usuario || 'sin nombre'
-  const ramo = [p.cantidad > 1 ? `${p.cantidad}×` : '', p.ramo_nombre, p.color ? `(${p.color})` : ''].filter(Boolean).join(' ')
-  const dia = p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''
-  const para = dia || p.para_texto ? `para ${[dia, p.para_hora || p.para_texto].filter(Boolean).join(' ')}` : ''
-  const entrega = p.entrega === 'delivery' ? `delivery${p.zona ? ` a ${p.zona}` : ''}` : 'retira en tienda'
+  const ramo = [p.ramo_nombre || 'Ramo', p.color ? `(${p.color})` : '', p.cantidad > 1 ? `×${p.cantidad}` : ''].filter(Boolean).join(' ')
   const pago = [METODOS[p.metodo], p.monto_bs ? `Bs ${Number(p.monto_bs).toLocaleString('es-VE')}` : '', p.referencia ? `ref. ${p.referencia}` : ''].filter(Boolean).join(' · ')
-  const t = ESTADOS[p.estado] || `*${p.estado}*`
-  const extra = ['pagado', 'por_verificar'].includes(p.estado) ? [ramo, usd(p.total), pago, [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
-    : p.estado === 'pendiente' ? [ramo, usd(p.total), [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
-    : p.estado === 'en_camino' ? entrega
-    : p.estado === 'cancelado' ? p.cancelado_motivo
-    : p.estado === 'preparando' ? [ramo, para].filter(Boolean).join(' · ') : ''
-  return [`${t} #${p.codigo} · ${p.origen}`, nombre, extra].filter(Boolean).join('\n')
+  const entrega = p.entrega === 'delivery' ? `🚚 Delivery${p.zona ? ` a ${p.zona}` : ''}` : '🏠 Retira en el estudio'
+  const cab = `*${ESTADOS[p.estado] || p.estado} #${p.codigo}* · ${ORIGENES[p.origen] || p.origen}`
+  const completo = ['pendiente', 'por_verificar', 'pagado'].includes(p.estado)
+  const l = [cab, `👤 ${nombre}`]
+  if (completo) {
+    l.push(`💐 ${ramo}`, `💵 ${usd(p.total)}${pago ? ` · ${pago}` : ''}`, entrega)
+    if (p.entrega === 'delivery' && p.direccion) l.push(`📍 ${p.direccion}`)
+    if (p.recibe) l.push(`📱 Recibe: ${p.recibe}`)
+    if (diaDe(p)) l.push(`📅 ${diaDe(p)}`)
+    if (p.tarjeta) l.push(`💌 «${p.tarjeta}»`)
+  } else if (p.estado === 'preparando') l.push(`💐 ${ramo}`, ...(diaDe(p) ? [`📅 ${diaDe(p)}`] : []))
+  else if (p.estado === 'en_camino') l.push(entrega + (p.direccion ? ` · 📍 ${p.direccion}` : ''))
+  else if (p.estado === 'cancelado' && p.cancelado_motivo) l.push(`📝 ${p.cancelado_motivo}`)
+  if (p.estado === 'pendiente' || p.estado === 'por_verificar') l.push('', '↩️ _Responde a este mensaje con *pagado* cuando se confirme._')
+  if (p.estado === 'pagado') l.push('', '↩️ _Luego: *preparando*, *en camino* o *entregado*._')
+  return l.join('\n')
 }
-const CAMPOS_PEDIDO = 'codigo,creado,origen,estado,cliente_nombre,cliente_telefono,cliente_usuario,ramo_nombre,cantidad,color,total,metodo,monto_bs,referencia,entrega,zona,para_fecha,para_hora,para_texto,cancelado_motivo,actualizado'
+const CAMPOS_PEDIDO = 'codigo,creado,origen,estado,cliente_nombre,cliente_telefono,cliente_usuario,recibe,ramo_nombre,cantidad,color,total,metodo,monto_bs,referencia,entrega,zona,direccion,para_fecha,para_hora,para_texto,tarjeta,cancelado_motivo,actualizado'
 const vistos = new Map()      // código → último estado avisado
 let vigiladoDesde = null, vigilando = false, sinTablaPedidos = false
 export async function vigilarPedidos() {
@@ -221,16 +233,68 @@ export async function vigilarPedidos() {
       vigiladoDesde = p.actualizado > vigiladoDesde ? p.actualizado : vigiladoDesde
       const antes = vistos.get(p.codigo)
       vistos.set(p.codigo, p.estado)
-      if (antes === p.estado || !SALE.includes(p.estado)) continue   // sin cambio, o aún sin pagar: no sale
-      // cancelado: solo avisa si el pedido ya había salido al grupo (pagado o después)
+      if (antes === p.estado || !SALE.includes(p.estado)) continue   // otro cambio (nota, dirección…): no se avisa
+      // cancelado: solo avisa si el pedido ya había salido como pagado
       if (p.estado === 'cancelado' && !['pagado', 'preparando', 'en_camino', 'entregado'].includes(antes)) continue
-      avisarEquipo(lineaPedido(p))
+      avisarEquipo(lineaPedido(p), p.codigo)
+      // venta confirmada: al cliente de WhatsApp le llega la confirmación con el enlace para su reseña
+      if (p.estado === 'pagado' && !['preparando', 'en_camino', 'entregado'].includes(antes)) await encolarResena(p).catch((e) => log('reseña:', e.message))
     }
   } catch (e) {
     if (/ 404/.test(e.message)) { sinTablaPedidos = true; log('registro de pedidos: no existe la tabla pedidos (falta negocio.sql)') }
     else log('registro de pedidos:', e.message)
   }
   finally { vigilando = false }
+}
+
+// El chat del cliente: el de la comanda del bot o, si se cargó a mano, su teléfono. Solo si ya nos escribió.
+async function encolarResena(p) {
+  if (E.RESENA_AL_PAGAR === '0' || !tablasNuevas) return
+  let cliente = (await db(`bot_comandas?codigo=eq.${encodeURIComponent(p.codigo)}&canal=eq.whatsapp&select=cliente&limit=1`).catch(() => null))?.[0]?.cliente || null
+  const tel = String(p.cliente_telefono || '').replace(/\D/g, '')
+  if (!cliente && tel.length >= 10) cliente = `${tel.startsWith('0') ? `58${tel.slice(1)}` : tel}@s.whatsapp.net`
+  if (!cliente) return
+  const escribio = await db(`bot_mensajes?canal=eq.whatsapp&cliente=eq.${encodeURIComponent(cliente)}&de=eq.cliente&select=id&limit=1`).catch(() => null)
+  if (!escribio?.length) return
+  salientes.push({ canal: 'whatsapp', cliente, texto: confirmacionYResena(datosWeb(), p) })
+  if (salientes.length > 50) salientes.shift()
+}
+
+// Órdenes del equipo en el grupo: «pagado», «entregado»… respondiendo a la comanda o con su código (#ABCD).
+const ORDENES = [
+  ['cancelado', /\b(cancelad[oa]|cancelar|anulad[oa]|anular)\b/],
+  ['entregado', /\b(entregad[oa]|entregue|recibid[oa]|lo recibio|la recibio)\b/],
+  ['en_camino', /\b(en camino|salio|va en camino|enviad[oa]|despachad[oa])\b/],
+  ['preparando', /\b(preparando|en preparacion|armando)\b/],
+  ['pagado', /\b(pagad[oa]|pago confirmado|pago listo|venta realizada|vendid[oa]|venta lista|confirmad[oa]|ya pago|ya pagaron)\b/],
+]
+const sinAcentos = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export async function ordenDelGrupo({ texto, codigo }) {
+  const t = sinAcentos(texto)
+  const orden = ORDENES.find(([, re]) => re.test(t))
+  if (!orden) return { orden: null }                                          // conversación normal: no se toca nada
+  let cod = codigo || null
+  if (!cod) {
+    const posibles = [...new Set((String(texto).toUpperCase().match(/#?\b[A-Z0-9]{4,8}\b/g) || []).map((x) => x.replace('#', '')))].slice(0, 10)
+    if (posibles.length) {
+      const f = await db(`pedidos?codigo=in.(${posibles.map(encodeURIComponent).join(',')})&select=codigo&limit=2`)
+      if (f?.length === 1) cod = f[0].codigo
+    }
+  }
+  if (!cod) return { orden: orden[0], error: '¿De qué pedido? Responde al mensaje de la comanda con la palabra, o escribe el código. Ej.: *pagado #AB12*' }
+  const f = await db(`pedidos?codigo=eq.${encodeURIComponent(cod)}&select=codigo,estado&limit=1`)
+  if (!f?.length) return { orden: orden[0], error: `No encuentro el pedido *#${cod}*.` }
+  if (f[0].estado === orden[0]) return { orden: orden[0], codigo: cod, igual: true }
+  await db(`pedidos?codigo=eq.${encodeURIComponent(cod)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ estado: orden[0] }) })
+  await vigilarPedidos()   // el aviso («✅ Venta realizada #…») sale enseguida, no al minuto
+  return { orden: orden[0], codigo: cod }
+}
+
+// ¿Primera vez que esta persona nos escribe? (se pregunta antes de guardar su mensaje)
+async function esPrimeraVez(canal, cliente) {
+  if (!tablasNuevas) return false
+  const f = await db(`bot_mensajes?canal=eq.${canal}&cliente=eq.${encodeURIComponent(cliente)}&select=id&limit=1`)
+  return !f?.length
 }
 
 // Lo que se decidió para un mensaje se guarda solo cuando el conector confirma que lo envió (/enviado).
@@ -341,17 +405,24 @@ export function crearServidor() {
       if (url.pathname === '/enviado' && post) {
         const b = await leerJson(req)
         await guardarMsg(b.canal, b.cliente, b.usuario, 'bot', b.texto, b.mid)
-        await confirmarEnvio(b)
+        if (!b.aparte) await confirmarEnvio(b)   // bienvenida y confirmaciones no cierran ninguna respuesta pendiente
         return json(res, 200, { ok: true })
       }
       if (url.pathname === '/guardar' && post) {
         // fuera de horario el conector no responde, pero lo que escriben los clientes queda guardado
         const b = await leerJson(req)
         if (!CANALES.includes(b.canal) || !b.cliente) return json(res, 400, { error: 'canal o cliente' })
+        // primera vez que escribe: aunque el bot esté fuera de su horario, saluda y comparte la web (una sola vez)
+        const primera = b.canal === 'whatsapp' && E.BIENVENIDA !== '0' && await esPrimeraVez(b.canal, b.cliente).catch(() => false)
         for (const m of (b.mensajes || []).slice(0, 20)) if (m?.texto) await guardarMsg(b.canal, b.cliente, b.usuario, 'cliente', m.texto, m.mid)
-        return json(res, 200, { ok: true })
+        return json(res, 200, { ok: true, bienvenida: primera ? bienvenida(datosWeb(), { nombre: b.usuario || '' }) : null })
       }
-      if (url.pathname === '/avisos') return json(res, 200, { avisos: avisos.splice(0) })
+      if (url.pathname === '/avisos') {
+        const detalle = avisos.splice(0)
+        return json(res, 200, { avisos: detalle.map((a) => a.texto), detalle })
+      }
+      if (url.pathname === '/salientes') return json(res, 200, { salientes: salientes.splice(0) })
+      if (url.pathname === '/grupo' && post) return json(res, 200, await ordenDelGrupo(await leerJson(req)))
       if (url.pathname === '/humano' && post) {
         // alguien del equipo escribió desde el teléfono: el bot se calla en esa conversación 12 horas
         const b = await leerJson(req)

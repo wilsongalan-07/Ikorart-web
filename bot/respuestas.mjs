@@ -82,6 +82,40 @@ const aMinutos = (s, def) => {
   return ((Number(m[1]) % 12) + (m[3] === 'p' ? 12 : 0)) * 60 + Number(m[2])
 }
 const franja = (h) => (h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches')
+/** Primer mensaje de alguien que nunca nos había escrito (aunque el bot esté fuera de su horario): se presenta
+ *  y comparte la página principal (no el catálogo directo), para que la recorra con calma. */
+export function bienvenida(d, { nombre = '', ahora = new Date(), enHorarioBot = false } = {}) {
+  const sitio = d.sitio.replace(/\/+$/, '')
+  const quien = nombre ? `, ${String(nombre).split(' ')[0]}` : ''
+  const texto = [
+    `¡Hola${quien}! ${franja(horaMinuto(ahora).h)} 🌸`,
+    `Soy el asistente de *${d.marca.nombre}*, un gusto conocerte.`,
+    '',
+    `Te comparto nuestra página web 💐 Ahí puedes deslizar y conocer todo nuestro catálogo, precios y formas de entrega:`,
+    sitio,
+    '',
+    enHorarioBot ? 'Cuando quieras, escríbeme *menu* y te ayudo con tu pedido.' : `Alguien del equipo te responde ${cuandoEquipo(d, ahora)} ✨`,
+  ].join('\n')
+  return { texto, enlace: { url: sitio, titulo: `${d.marca.nombre} · ${d.marca.lema}`, descripcion: 'Ramos hechos a mano, catálogo y delivery en Valencia.', imagen: 'catalogo' } }
+}
+
+/** Al confirmarse el pago: el pedido queda agendado y se invita al cliente a dejar su reseña. */
+export function confirmacionYResena(d, p) {
+  const sitio = d.sitio.replace(/\/+$/, '')
+  const nombre = String(p.cliente_nombre || '').split(' ')[0]
+  const cuando = [p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '', p.para_hora || p.para_texto].filter(Boolean).join(', ')
+  return [
+    `✅ ¡Listo${nombre ? `, ${nombre}` : ''}! Recibimos tu pago y tu pedido *#${p.codigo}* quedó confirmado y agendado 💐`,
+    cuando ? `📅 ${cuando}` : '',
+    p.entrega === 'delivery' ? `🚚 Delivery${p.zona ? ` a ${p.zona}` : ''}` : p.entrega ? '🏠 Retiro en el estudio' : '',
+    '',
+    'Cuando lo recibas, nos haría muy felices que nos dejes tu reseña ⭐ Solo toma un minuto:',
+    `${sitio}/resenas`,
+    '',
+    `¡Gracias por elegir ${d.marca.nombre}! 🌸`,
+  ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0)).join('\n')
+}
+
 /** Cuándo contesta una persona del equipo: «en unos minutos» en horario, si no, al abrir. */
 export function cuandoEquipo(d, ahora = new Date()) {
   const { h, m } = horaMinuto(ahora)

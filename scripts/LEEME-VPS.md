@@ -247,10 +247,20 @@ se reinicia solo. En el panel se ve si cada red está vinculada, y se puede apag
 
 ### Grupo de registro «Bot Registro Ikorart»
 
-El bot manda al grupo de WhatsApp **Bot Registro Ikorart** cada pedido pendiente nuevo, cada pago por
-verificar, cada comanda ya pagada (cuando confirman el pago en el panel), cada paso después (en
-preparación, en camino, entregado) y los cancelados que ya habían salido. Quién pide una persona también
-sale. Esto aplica a los pedidos de la web y la tienda igual que a los del bot.
+El bot manda al grupo de WhatsApp **Bot Registro Ikorart** cada comanda nueva (ordenada, con emojis), cada
+pago por verificar, cada **venta realizada** y cada paso después (en preparación, en camino, entregado), y los
+cancelados que ya se habían pagado. Quién pide una persona también sale.
+
+**El equipo maneja los pedidos desde el grupo:** respondiendo al mensaje de la comanda con *pagado*,
+*preparando*, *en camino*, *entregado* o *cancelado* (o escribiendo la palabra con el código: `pagado #AB12`).
+El bot lo pasa al sistema, reacciona con ✅ y anuncia el nuevo estado. Lo demás que se escriba en el grupo lo
+ignora. Cualquiera que esté en el grupo puede hacerlo: que sea solo del equipo.
+
+**Al cliente:** cuando el pedido queda pagado, si ese cliente nos escribió por WhatsApp, el bot le manda la
+confirmación (día y entrega) con el enlace para dejar su reseña. Para apagarlo: `RESENA_AL_PAGAR=0`.
+**Bienvenida:** a quien escribe por primera vez, aunque el bot esté fuera de su horario, le manda un saludo
+con el enlace de la web (una sola vez). Para apagarlo: `BIENVENIDA=0`. Ambas en `/etc/ikorart/bot.env`.
+
 Lo más seguro es darle el **enlace de invitación** del grupo: `bash /opt/ikorart/scripts/bot-vps.sh grupo`
 y pegarlo (si el número del negocio no está en el grupo, entra solo con ese enlace). También sirve el
 nombre exacto del grupo (no importan mayúsculas ni acentos); si no lo encuentra, el registro del bot

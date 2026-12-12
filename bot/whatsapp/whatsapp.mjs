@@ -7,7 +7,11 @@
 // como robots, así que este conector va despacio a propósito:
 //   · Solo responde a quien le escribe, en chats privados (nunca grupos, estados ni canales) y nunca inicia.
 //   · Siempre conectado y guardando todo lo que escriben (se ve en el panel), pero solo RESPONDE dentro del
-//     horario del panel (p. ej. de 8 pm a 7 am). Fuera de él no marca como leído ni escribe nada.
+//     horario del panel (p. ej. de 8 pm a 7 am). Fuera de él no marca como leído ni escribe nada, salvo
+//     una vez: a quien escribe por primera vez le da la bienvenida con el enlace de la web.
+//   · Cuando el equipo confirma un pago, le manda al cliente la confirmación con el enlace para su reseña.
+//   · En el grupo de registro lee las órdenes del equipo («pagado», «entregado»… respondiendo a la comanda
+//     o con su código) y las pasa al sistema; no contesta nada más en el grupo.
 //   · Espera 2-4 s a que el cliente termine de escribir, marca como leído, se pone «escribiendo…» 1-3 s
 //     y deja al menos 8 s entre respuestas (máximo 60 por hora en total): responde en unos 5-9 s.
 //   · No aparece «en línea» al conectarse (el teléfono sigue recibiendo notificaciones).
@@ -105,6 +109,9 @@ export function crearConector(sock, { propio = () => '' } = {}) {
   const envios = []                 // horas de las últimas respuestas (límite por hora)
   const cola = []
   let ultimoEnvio = 0, ocupado = false
+  const bienvenidos = new Set()     // a quién ya se le dio la bienvenida en esta sesión
+  const avisoCodigo = new Map()     // id del aviso en el grupo → código del pedido (para responderle)
+  let cadena = Promise.resolve()    // los mensajes «aparte» salen de a uno
   let permiso = { si: false, t: 0 }
   const est = { texto: 'Conectando…', conectado: false }
 
@@ -119,6 +126,7 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     for (const m of messages || []) {
       try {
         const jid = m.key?.remoteJid
+        if (grupo.jid && jid === grupo.jid) { await delGrupo(m, type); continue }
         if (!esPrivado(jid) || !m.message) continue
         const ts = Number(m.messageTimestamp || 0) * 1000
         if (ts && Date.now() - ts > C.edadMax) continue           // mensajes viejos (al reconectar) no se contestan
@@ -134,8 +142,13 @@ export function crearConector(sock, { propio = () => '' } = {}) {
           continue
         }
         if (type !== 'notify') continue
-        if (!(await permitido())) {                                 // fuera de horario: se guarda, sin responder ni marcar leído
-          await nucleo('/guardar', { canal: 'whatsapp', cliente, usuario: m.pushName || null, mensajes: [{ texto, mid: m.key.id }] }).catch((e) => log(e.message))
+        if (!(await permitido())) {                                 // fuera de horario: se guarda, sin responder ni marcar leído…
+          const g = await nucleo('/guardar', { canal: 'whatsapp', cliente, usuario: m.pushName || null, mensajes: [{ texto, mid: m.key.id }] }).catch((e) => { log(e.message); return {} })
+          // …salvo la primera vez que alguien escribe: una bienvenida con el enlace de la web
+          if (g.bienvenida && !bienvenidos.has(cliente) && (humanoHasta.get(cliente) || 0) <= Date.now()) {
+            bienvenidos.add(cliente)
+            enviarAparte(jid, { cliente, usuario: m.pushName || null, r: g.bienvenida, leer: [m.key], esperar: true })
+          }
           continue
         }
         if ((humanoHasta.get(cliente) || 0) > Date.now()) continue
@@ -228,17 +241,80 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     if (!C.avisos || enviandoAvisos || !propio()) return
     enviandoAvisos = true
     try {
-      const { avisos = [] } = await nucleo('/avisos')
-      const a_quien = avisos.length ? await destino() : ''
-      for (const a of avisos) {
-        const m = await sock.sendMessage(a_quien, { text: a, linkPreview: null }).catch((e) => log('aviso:', e.message))
-        if (m?.key?.id) enviadosBot.add(m.key.id)
+      const { avisos = [], detalle } = await nucleo('/avisos')
+      const lista = Array.isArray(detalle) ? detalle : avisos.map((texto) => ({ texto, codigo: null }))
+      const a_quien = lista.length ? await destino() : ''
+      for (const a of lista) {
+        const m = await sock.sendMessage(a_quien, { text: a.texto, linkPreview: null }).catch((e) => log('aviso:', e.message))
+        if (m?.key?.id) {
+          enviadosBot.add(m.key.id)
+          if (a.codigo) { avisoCodigo.set(m.key.id, a.codigo); if (avisoCodigo.size > 500) avisoCodigo.delete(avisoCodigo.keys().next().value) }
+        }
         await dormir(1500)
       }
     } catch (e) { log('avisos:', e.message) } finally { enviandoAvisos = false }
   }
 
-  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar, avisosAhora, destino }
+  // Un mensaje que no es respuesta del menú (bienvenida, confirmación con reseña): con las mismas pausas y el
+  // mismo límite por hora que las respuestas, para no parecer un robot.
+  function enviarAparte(jid, { cliente, usuario = null, r, leer = [], esperar = false }) {
+    cadena = cadena.then(async () => {
+      const hora = Date.now() - 3600e3
+      while (envios.length && envios[0] < hora) envios.shift()
+      if (envios.length >= C.maxHora) { log(`sin enviar a ${cliente}: límite por hora`); return }
+      if (esperar) await dormir(azar(C.esperaMin, C.esperaMax))
+      const espera = ultimoEnvio + azar(C.separacion, C.separacion * 1.6) - Date.now()
+      if (espera > 0) await dormir(espera)
+      if (leer.length) await sock.readMessages(leer).catch(() => {})
+      await dormir(azar(800, 1500))
+      await sock.sendPresenceUpdate('composing', jid).catch(() => {})
+      await dormir(Math.min(3000, Math.max(1200, r.texto.length * 12)) + azar(0, 600))
+      await sock.sendPresenceUpdate('paused', jid).catch(() => {})
+      let enviado
+      try { enviado = await sock.sendMessage(jid, mensajeDe(r)) }
+      catch (e) { if (!r.enlace) throw e; enviado = await sock.sendMessage(jid, { text: r.texto, linkPreview: null }) }
+      if (enviado?.key?.id) enviadosBot.add(enviado.key.id)
+      ultimoEnvio = Date.now(); envios.push(ultimoEnvio)
+      await sock.sendPresenceUpdate('unavailable').catch(() => {})
+      await nucleo('/enviado', { canal: 'whatsapp', cliente, usuario, texto: r.texto, mid: enviado?.key?.id, aparte: true }).catch((e) => log(e.message))
+      log(`mensaje aparte a ${cliente}`)
+    }).catch((e) => log('mensaje aparte:', e.message))
+    return cadena
+  }
+
+  let enviandoSalientes = false
+  async function salientesAhora() {
+    if (enviandoSalientes) return
+    enviandoSalientes = true
+    try {
+      const { salientes = [] } = await nucleo('/salientes')
+      for (const x of salientes) if (x.canal === 'whatsapp' && x.cliente && x.texto) enviarAparte(x.cliente, { cliente: x.cliente, r: { texto: x.texto } })
+    } catch (e) { log('salientes:', e.message) } finally { enviandoSalientes = false }
+  }
+
+  // Grupo de registro: solo se leen las órdenes del equipo; lo demás se ignora y el bot no conversa ahí.
+  async function delGrupo(m, type) {
+    if (type !== 'notify' || !m.message || enviadosBot.has(m.key.id)) return
+    const ts = Number(m.messageTimestamp || 0) * 1000
+    if (ts && Date.now() - ts > C.edadMax) return
+    const texto = textoDe(m.message).slice(0, 500)
+    if (!texto) return
+    const ctx = normalizeMessageContent(m.message)?.extendedTextMessage?.contextInfo
+    const codigo = ctx?.stanzaId ? avisoCodigo.get(ctx.stanzaId) || null : null
+    const r = await nucleo('/grupo', { texto, codigo, autor: m.pushName || null }).catch((e) => { log('grupo:', e.message); return {} })
+    if (!r.orden) return
+    if (r.error) {
+      const e = await sock.sendMessage(grupo.jid, { text: r.error, linkPreview: null }, { quoted: m }).catch(() => null)
+      if (e?.key?.id) enviadosBot.add(e.key.id)
+      return
+    }
+    await sock.sendMessage(grupo.jid, { react: { text: r.igual ? '👌' : '✅', key: m.key } }).catch(() => {})
+    log(`grupo: #${r.codigo} → ${r.orden}${r.igual ? ' (ya estaba)' : ''}`)
+    await avisosAhora()
+    await salientesAhora()
+  }
+
+  return { recibir, est, pendientes, cola, enviadosBot, humanoHasta, procesar, avisosAhora, salientesAhora, destino, enviarAparte }
 }
 
 /* ------------------------------------------------------------------ conexión */
@@ -256,7 +332,7 @@ async function conectar({ vincular = false, numero = '' } = {}) {
   }
   if (!vincular) {
     setInterval(latido, 60000)
-    setInterval(() => { if (conector?.est.conectado) conector.avisosAhora() }, 30000)   // también los de Instagram
+    setInterval(() => { if (conector?.est.conectado) { conector.avisosAhora(); conector.salientesAhora() } }, 30000)   // también los de Instagram
   }
 
   return new Promise((terminar) => {
