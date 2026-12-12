@@ -3,7 +3,7 @@
  * Inicia sesión con el usuario administrador de Supabase (Authentication → Users) y lee la
  * tabla `visitas`, que solo ese usuario puede consultar (ver supabase/metricas.sql).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { precio } from './ikorart.config'
 import { API, NO_ADMIN, TZ, base, crearPedir, esAdmin, guardarSesion, leerSesion, pedirToken, type Sesion } from './panel-api'
 import { PanelCatalogo } from './PanelCatalogo'
@@ -11,6 +11,8 @@ import { PanelResenas } from './PanelResenas'
 import { PanelJardin } from './PanelJardin'
 import { PanelAsistente } from './PanelAsistente'
 import { EXCLUIR_KEY } from './metricas'
+import { Barras, Cifra, LineaDias } from './panel-graficas'
+import { PanelNegocio } from './negocio/PanelNegocio'
 import logoCrema from './assets/logo-crema.png'
 
 type Fila = {
@@ -57,10 +59,6 @@ async function leerVisitas(token: string, desde: Date): Promise<Fila[]> {
 const fmtNum = (n: number) => n.toLocaleString('es-VE')
 const fmtPct = (n: number) => `${(n * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })} %`
 const diaISO = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ })
-const fmtDia = (iso: string) => {
-  const [, m, d] = iso.split('-')
-  return `${d}/${m}`
-}
 const fmtHora = (s: string) =>
   new Date(s).toLocaleString('es-VE', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
@@ -88,98 +86,6 @@ function detalle(f: Fila) {
   const partes = [txt(d.ramo), d.total != null ? precio(Number(d.total)) : '', txt(d.metodo),
     d.entrega ? `${d.entrega}${d.zona ? ` · ${d.zona}` : ''}` : '', d.tarjeta ? 'con tarjeta' : '', d.estrellas ? `${d.estrellas} estrellas` : '', txt(d.desde) && `desde ${txt(d.desde)}`]
   return partes.filter(Boolean).join(' · ')
-}
-
-/* ---------------------------------------------------------------- gráficas */
-/** Visitas por día: una línea (una sola serie, sin leyenda) con cruz y globo al pasar el cursor. */
-function LineaDias({ puntos }: { puntos: { dia: string; v: number }[] }) {
-  const [hover, setHover] = useState<number | null>(null)
-  const svg = useRef<SVGSVGElement>(null)
-  const W = 720, H = 220, L = 36, R = 16, T = 16, B = 28
-  const max = Math.max(4, ...puntos.map((p) => p.v))
-  const paso = max <= 10 ? Math.ceil(max / 4) : Math.ceil(max / 4 / 5) * 5
-  const top = paso * 4
-  const x = (i: number) => L + (puntos.length <= 1 ? 0 : (i * (W - L - R)) / (puntos.length - 1))
-  const y = (v: number) => T + (H - T - B) * (1 - v / top)
-  const d = puntos.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
-  const area = puntos.length ? `${d}L${x(puntos.length - 1)},${y(0)}L${x(0)},${y(0)}Z` : ''
-  const cadaEtiqueta = Math.max(1, Math.ceil(puntos.length / 8))
-  const ultimo = puntos.length - 1
-
-  const mover = (e: React.PointerEvent) => {
-    const r = svg.current?.getBoundingClientRect()
-    if (!r || !puntos.length) return
-    const px = ((e.clientX - r.left) / r.width) * W
-    const i = Math.round(((px - L) / (W - L - R)) * (puntos.length - 1))
-    setHover(Math.min(ultimo, Math.max(0, i)))
-  }
-  const h = hover != null ? puntos[hover] : null
-
-  return (
-    <div className="pn-chart">
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Visitas por día" onPointerMove={mover} onPointerLeave={() => setHover(null)}>
-        {[0, 1, 2, 3, 4].map((k) => (
-          <g key={k}>
-            <line x1={L} x2={W - R} y1={y(k * paso)} y2={y(k * paso)} className="pn-grid" />
-            <text x={L - 8} y={y(k * paso) + 4} className="pn-tick" textAnchor="end">{fmtNum(k * paso)}</text>
-          </g>
-        ))}
-        {puntos.map((p, i) => ((i % cadaEtiqueta === 0 && ultimo - i >= cadaEtiqueta * 0.6) || i === ultimo) && (
-          <text key={p.dia} x={x(i)} y={H - 8} className="pn-tick" textAnchor={i === 0 ? 'start' : i === ultimo ? 'end' : 'middle'}>{fmtDia(p.dia)}</text>
-        ))}
-        <path d={area} className="pn-area" />
-        <path d={d} className="pn-line" />
-        {ultimo >= 0 && (
-          <>
-            <circle cx={x(ultimo)} cy={y(puntos[ultimo].v)} r={4} className="pn-dot" />
-            <text x={x(ultimo) - 8} y={y(puntos[ultimo].v) - 10} className="pn-endlabel" textAnchor="end">{fmtNum(puntos[ultimo].v)}</text>
-          </>
-        )}
-        {h && hover != null && (
-          <g>
-            <line x1={x(hover)} x2={x(hover)} y1={T} y2={y(0)} className="pn-cross" />
-            <circle cx={x(hover)} cy={y(h.v)} r={5} className="pn-dot" />
-          </g>
-        )}
-      </svg>
-      {h && hover != null && (
-        <div className="pn-tip" style={{ left: `${(x(hover) / W) * 100}%`, top: `${(y(h.v) / H) * 100}%` }}>
-          <strong>{fmtNum(h.v)}</strong> visitas · {fmtDia(h.dia)}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Barras horizontales (una serie): valor en la punta, globo con la proporción al pasar el cursor. */
-function Barras({ datos, total, vacio = 'Sin datos todavía.' }: { datos: [string, number][]; total?: number; vacio?: string }) {
-  if (!datos.length) return <p className="pn-vacio">{vacio}</p>
-  const max = Math.max(...datos.map((d) => d[1]))
-  const suma = total ?? datos.reduce((a, d) => a + d[1], 0)
-  return (
-    <ul className="pn-bars">
-      {datos.slice(0, 8).map(([k, v]) => (
-        <li key={k} tabIndex={0}>
-          <span className="pn-bars__k" title={k}>{k}</span>
-          <span className="pn-bars__track">
-            <span className="pn-bars__bar" style={{ width: `${Math.max(2, (v / max) * 100)}%` }} />
-            <span className="pn-bars__v">{fmtNum(v)}</span>
-          </span>
-          <span className="pn-bars__tip">{k}: {fmtNum(v)} · {fmtPct(v / (suma || 1))}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Cifra({ k, v, nota }: { k: string; v: string; nota?: string }) {
-  return (
-    <div className="pn-cifra">
-      <p className="pn-cifra__k">{k}</p>
-      <p className="pn-cifra__v">{v}</p>
-      {nota && <p className="pn-cifra__n">{nota}</p>}
-    </div>
-  )
 }
 
 /* ------------------------------------------------------------------ vistas */
@@ -235,11 +141,11 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
   const [act, setAct] = useState(0)
   const [verFilas, setVerFilas] = useState(40)
   const dias = PERIODOS.find((p) => p.id === periodo)!.dias
-  const [pestana, setPestana] = useState<'metricas' | 'catalogo' | 'resenas' | 'asistente' | 'jardin'>(() => {
-    const h = location.hash.slice(1)
-    return h === 'catalogo' || h === 'resenas' || h === 'asistente' || h === 'jardin' ? h : 'metricas'
+  const [pestana, setPestana] = useState<'negocio' | 'metricas' | 'catalogo' | 'resenas' | 'asistente' | 'jardin'>(() => {
+    const h = location.hash.slice(1).split('/')[0]
+    return h === 'metricas' || h === 'catalogo' || h === 'resenas' || h === 'asistente' || h === 'jardin' ? h : 'negocio'
   })
-  const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'metricas' ? location.pathname : `#${p}`) }
+  const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'negocio' ? location.pathname : `#${p}`) }
   const pedir = useMemo(() => crearPedir(sesion, renovar, onSalir), [sesion, renovar, onSalir])
 
 
@@ -329,7 +235,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       <header className="pn-top">
         <img src={logoCrema} alt="Ikorart — Estudio Floral" width={1200} height={379} />
         <nav className="pn-tabs" aria-label="Secciones del panel">
-          {([['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['asistente', 'Asistente'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
+          {([['negocio', 'Negocio'], ['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['asistente', 'Asistente'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
             <button key={id} type="button" aria-pressed={pestana === id} onClick={() => irA(id)}>
               {n}
             </button>
@@ -341,6 +247,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
         </div>
       </header>
 
+      {pestana === 'negocio' && <main className="pn-main pn-main--ancho pn-cambio"><PanelNegocio pedir={pedir} /></main>}
       {pestana === 'catalogo' && <main className="pn-main pn-cambio"><PanelCatalogo pedir={pedir} /></main>}
       {pestana === 'resenas' && <main className="pn-main pn-cambio"><PanelResenas pedir={pedir} /></main>}
       {pestana === 'asistente' && <main className="pn-main pn-cambio"><PanelAsistente pedir={pedir} /></main>}
