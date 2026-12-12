@@ -178,28 +178,28 @@ export function avisarEquipo(texto) { avisos.push(texto.slice(0, 1500)); if (avi
 // Registro de pedidos para el equipo: cada minuto mira los pedidos (panel → Negocio) y avisa cuando cambian
 // de estado (pago por verificar, pago confirmado, en preparación, en camino, entregado, cancelado) y cuando
 // entra uno nuevo que no vino del bot (web, tienda, teléfono). Las comandas del bot ya se avisan al crearse.
+// Solo sale al grupo lo que ya está pagado: la comanda aparece cuando el pago se confirma, y después
+// cada paso (preparando, en camino, entregado). Pagos por verificar y pedidos pendientes no salen.
 const ESTADOS = {
-  por_verificar: '💸 *Pago por verificar*', pagado: '✅ *Pago confirmado*', preparando: '💐 *En preparación*',
-  en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*', pendiente: '↩️ *Vuelve a pendiente*',
+  pagado: '🛍️ *Comanda lista y pagada*', preparando: '💐 *En preparación*',
+  en_camino: '🛵 *En camino*', entregado: '🎉 *Entregado*', cancelado: '❌ *Cancelado*',
 }
+const SALE = ['pagado', 'preparando', 'en_camino', 'entregado', 'cancelado']
 const METODOS = { pago_movil: 'Pago móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro' }
 const usd = (n) => `$${Number(n || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 })}`
-export function lineaPedido(p, antes) {
+export function lineaPedido(p) {
   const nombre = [p.cliente_nombre, p.cliente_telefono].filter(Boolean).join(' · ') || p.cliente_usuario || 'sin nombre'
   const ramo = [p.cantidad > 1 ? `${p.cantidad}×` : '', p.ramo_nombre, p.color ? `(${p.color})` : ''].filter(Boolean).join(' ')
   const dia = p.para_fecha ? new Date(`${p.para_fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''
   const para = dia || p.para_texto ? `para ${[dia, p.para_hora || p.para_texto].filter(Boolean).join(' ')}` : ''
   const entrega = p.entrega === 'delivery' ? `delivery${p.zona ? ` a ${p.zona}` : ''}` : 'retira en tienda'
   const pago = [METODOS[p.metodo], p.monto_bs ? `Bs ${Number(p.monto_bs).toLocaleString('es-VE')}` : '', p.referencia ? `ref. ${p.referencia}` : ''].filter(Boolean).join(' · ')
-  if (antes === undefined) {
-    return [`📝 *Pedido nuevo #${p.codigo}* · ${p.origen}`, nombre, [ramo, usd(p.total)].filter(Boolean).join(' · '), [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
-  }
   const t = ESTADOS[p.estado] || `*${p.estado}*`
-  const extra = p.estado === 'pagado' || p.estado === 'por_verificar' ? [usd(p.total), pago].filter(Boolean).join(' · ')
+  const extra = p.estado === 'pagado' ? [ramo, usd(p.total), pago, [entrega, para].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')
     : p.estado === 'en_camino' ? entrega
     : p.estado === 'cancelado' ? p.cancelado_motivo
     : p.estado === 'preparando' ? [ramo, para].filter(Boolean).join(' · ') : ''
-  return [`${t} #${p.codigo}`, nombre, extra].filter(Boolean).join('\n')
+  return [`${t} #${p.codigo} · ${p.origen}`, nombre, extra].filter(Boolean).join('\n')
 }
 const CAMPOS_PEDIDO = 'codigo,creado,origen,estado,cliente_nombre,cliente_telefono,cliente_usuario,ramo_nombre,cantidad,color,total,metodo,monto_bs,referencia,entrega,zona,para_fecha,para_hora,para_texto,cancelado_motivo,actualizado'
 const vistos = new Map()      // código → último estado avisado
@@ -220,10 +220,10 @@ export async function vigilarPedidos() {
       vigiladoDesde = p.actualizado > vigiladoDesde ? p.actualizado : vigiladoDesde
       const antes = vistos.get(p.codigo)
       vistos.set(p.codigo, p.estado)
-      if (antes === p.estado) continue                               // otro cambio (nota, dirección…): no se avisa
-      if (antes === undefined && ['whatsapp', 'instagram'].includes(p.origen) && p.estado === 'pendiente') continue   // ya avisado como comanda
-      if (antes === undefined) avisarEquipo(lineaPedido(p))                    // nuevo (web, tienda, teléfono…)
-      if (p.estado !== 'pendiente' || antes !== undefined) avisarEquipo(lineaPedido(p, antes ?? null))
+      if (antes === p.estado || !SALE.includes(p.estado)) continue   // sin cambio, o aún sin pagar: no sale
+      // cancelado: solo avisa si el pedido ya había salido al grupo (pagado o después)
+      if (p.estado === 'cancelado' && !['pagado', 'preparando', 'en_camino', 'entregado'].includes(antes)) continue
+      avisarEquipo(lineaPedido(p))
     }
   } catch (e) {
     if (/ 404/.test(e.message)) { sinTablaPedidos = true; log('registro de pedidos: no existe la tabla pedidos (falta negocio.sql)') }
@@ -250,8 +250,8 @@ async function confirmar(p) {
     await db(`bot_comandas?codigo=eq.${r.estado.ultima}&estado=eq.nueva`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'pago_enviado' }) }).catch((e) => log('comanda:', e.message))
   }
   await guardarEstado(canal, cliente, usuario, r.estado, r.atencion)
-  if (r.comanda) avisarEquipo(`🛍️ *Nueva comanda #${r.comanda.codigo}* · ${quien(canal, cliente, usuario)}\n${r.comanda.resumen}`)
-  else if (r.atencion) avisarEquipo(`🙋 *Atender* · ${quien(canal, cliente, usuario)}\n${r.atencion}`)
+  // la comanda no se avisa al crearse: se avisa cuando el pedido está pagado (ver vigilarPedidos)
+  if (r.atencion) avisarEquipo(`🙋 *Atender* · ${quien(canal, cliente, usuario)}\n${r.atencion}`)
 }
 async function confirmarEnvio({ canal, cliente, ticket }) {
   let k = ticket && pendientes.has(ticket) ? ticket : null
