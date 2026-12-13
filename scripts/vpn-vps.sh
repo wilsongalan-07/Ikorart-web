@@ -102,6 +102,13 @@ done
 \$f filter OUTPUT -d 127.0.0.53 -p tcp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
 \$f filter OUTPUT -d $DNS_IP -p udp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
 \$f filter OUTPUT -d $DNS_IP -p tcp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
+# el túnel SSH también usa el DNS sin publicidad: su DNS normal se redirige y el DNS cifrado externo se corta
+\$f nat OUTPUT -p tcp --dport 53 -m owner --gid-owner $GRUPO -j DNAT --to-destination $DNS_IP
+\$f nat OUTPUT -p udp --dport 53 -m owner --gid-owner $GRUPO -j DNAT --to-destination $DNS_IP
+\$f filter OUTPUT -p tcp --dport 853 -m owner --gid-owner $GRUPO -j REJECT --reject-with tcp-reset
+for d in 8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1 1.1.1.2 1.0.0.2 1.1.1.3 1.0.0.3 9.9.9.9 149.112.112.112 9.9.9.11 149.112.112.11 208.67.222.222 208.67.220.220 94.140.14.14 94.140.15.15 76.76.2.0 76.76.10.0 185.228.168.9 185.228.169.9; do
+  \$f filter OUTPUT -d \$d -p tcp --dport 443 -m owner --gid-owner $GRUPO -j REJECT --reject-with tcp-reset
+done
 exit 0
 SH
   chmod 700 /usr/local/sbin/ikorart-vpn-red
