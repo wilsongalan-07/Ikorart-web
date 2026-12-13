@@ -157,7 +157,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: Object.fromEntries(
-        [...PUBLICAS, 'panel'].map((n) => [n === 'index' ? 'inicio' : n, resolve(import.meta.dirname, `${n}.html`)]),
+        [...PUBLICAS, 'panel', 'pedidos'].map((n) => [n === 'index' ? 'inicio' : n, resolve(import.meta.dirname, `${n}.html`)]),
       ),
     },
   },

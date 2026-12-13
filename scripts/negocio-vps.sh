@@ -57,6 +57,8 @@ base_de_datos() {
   local pw; pw="$(env_lee POSTGRES_PASSWORD "$SUPA/.env")"
   [ -n "$pw" ] || { echo "No encuentro la base de datos en $SUPA. Ejecuta antes supabase-vps.sh." >&2; exit 1; }
   docker exec -i -e PGPASSWORD="$pw" supabase-db psql -X -q -v ON_ERROR_STOP=1 -h localhost -U postgres < "$APP/supabase/negocio.sql"
+  # el panel de floristas (pedidos.DOMINIO): cuentas de floristas, comisión y ramos por florista
+  docker exec -i -e PGPASSWORD="$pw" supabase-db psql -X -q -v ON_ERROR_STOP=1 -h localhost -U postgres < "$APP/supabase/floristas.sql"
   docker exec -e PGPASSWORD="$pw" supabase-db psql -X -q -h localhost -U postgres -c "notify pgrst, 'reload schema'" >/dev/null || true
   dice "Pedidos, inventario, gastos, cuentas y semillas listos (solo el administrador los ve)."
   dice "Las comandas del bot pasan solas a Pedidos."

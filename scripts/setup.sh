@@ -265,6 +265,7 @@ cert="/etc/letsencrypt/live/$DOMINIO/fullchain.pem"
 v6() { [ -s /proc/net/if_inet6 ] && echo "  listen [::]:$1;"; return 0; }
 conf=/etc/nginx/sites-available/ikorart.conf
 PANEL="panel.$DOMINIO"
+PEDIDOS="pedidos.$DOMINIO"
 cert_tiene() { [ -f "$cert" ] && openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | grep -Eq "DNS:$1(,|\$| )"; }
 
 escribir_http() {
@@ -331,7 +332,50 @@ $(v6 "443 ssl http2")
 }
 EOF
   fi
+  if cert_tiene "$PEDIDOS"; then
+    cat >> "$conf" <<EOF
+server {
+  listen 80;
+$(v6 "80")
+  server_name $PEDIDOS;
+  server_tokens off;
+  location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }
+  location / { return 301 https://$PEDIDOS\$request_uri; }
 }
+server {
+  listen 443 ssl http2;
+$(v6 "443 ssl http2")
+  server_name $PEDIDOS;
+  ssl_certificate     /etc/letsencrypt/live/$DOMINIO/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/$DOMINIO/privkey.pem;
+  include snippets/ikorart-tls.conf;
+  include snippets/ikorart-pedidos.conf;
+}
+EOF
+  fi
+}
+# pedidos.$DOMINIO: el panel de los floristas (su propia página, igual de privada que el panel)
+cat > /etc/nginx/snippets/ikorart-pedidos.conf <<EOF
+include snippets/ikorart-base.conf;
+
+location = /robots.txt {
+  default_type text/plain;
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  return 200 "User-agent: *\\nDisallow: /\\n";
+}
+location = / {
+  include snippets/ikorart-cabeceras.conf;
+  add_header Cache-Control "no-cache" always;
+  add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+  try_files /pedidos.html =404;
+}
+location ~ \.html$ { return 404; }
+location / {
+  include snippets/ikorart-cabeceras.conf;
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  try_files \$uri =404;
+}
+EOF
 cat > /etc/nginx/snippets/ikorart-tls.conf <<'EOF'
 ssl_protocols TLSv1.2 TLSv1.3;
 ssl_prefer_server_ciphers off;
@@ -387,6 +431,24 @@ if [ -f "$cert" ] && ! cert_tiene "$PANEL"; then
     echo "       Cuando lo pongas, vuelve a ejecutar este script."
   fi
 fi
+# pedidos.DOMINIO (panel de los floristas): mismo certificado, en cuanto su DNS apunta a este servidor
+if [ -f "$cert" ] && ! cert_tiene "$PEDIDOS"; then
+  pe="$(ip_de "$PEDIDOS")"
+  if [ -n "$mi_ip" ] && [ "$pe" = "$mi_ip" ]; then
+    correo=(--register-unsafely-without-email)
+    [ -n "$CERTBOT_EMAIL" ] && correo=(--email "$CERTBOT_EMAIL" --no-eff-email)
+    certbot certonly --webroot -w "$ACME" --cert-name "$DOMINIO" --expand \
+      -d "$DOMINIO" -d "www.$DOMINIO" -d "$PANEL" -d "$PEDIDOS" \
+      --agree-tos --non-interactive "${correo[@]}" \
+      --deploy-hook "systemctl reload nginx"
+    [ -x /etc/letsencrypt/renewal-hooks/deploy/ikorart-vpn.sh ] && /etc/letsencrypt/renewal-hooks/deploy/ikorart-vpn.sh
+    escribir_https
+    nginx -t && systemctl reload nginx
+  else
+    echo "AVISO: el panel de floristas aún no está en https://$PEDIDOS : falta en el DNS un registro A «pedidos» → ${mi_ip:-IP-del-servidor} (ahora: ${pe:-nada})."
+  fi
+fi
+cert_tiene "$PEDIDOS" && echo "Floristas: https://$PEDIDOS"
 cert_tiene "$PANEL" && echo "Panel: https://$PANEL"
 systemctl enable --now certbot.timer >/dev/null 2>&1 || true
 

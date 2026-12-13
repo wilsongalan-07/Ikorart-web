@@ -3,8 +3,8 @@ import { JARDIN } from './ikorart.config'
 
 export const SES_KEY = 'ikorart:panel'
 export const TZ = 'America/Caracas'
-/** En panel.ikorart.com la API se pide al propio dominio del panel (Nginx la reenvía a la base de datos). */
-export const API = location.hostname.startsWith('panel.') ? location.origin : JARDIN.url
+/** En panel.ikorart.com y pedidos.ikorart.com la API se pide al propio dominio (Nginx la reenvía a la base de datos). */
+export const API = /^(panel|pedidos)\./.test(location.hostname) ? location.origin : JARDIN.url
 export const base = { apikey: JARDIN.clave, 'Content-Type': 'application/json' }
 
 export type Sesion = { access_token: string; refresh_token: string; expires_at: number; email: string }
