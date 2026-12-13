@@ -131,6 +131,8 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     for (const m of messages || []) {
       try {
         const jid = m.key?.remoteJid
+        // si aún no se sabe cuál es el grupo del equipo (recién reiniciado), se busca ahora antes de ignorar el mensaje
+        if (!grupo.jid && C.grupo && jid && isJidGroup(jid)) await destino({ ya: true }).catch(() => {})
         if (grupo.jid && jid === grupo.jid) { await delGrupo(m, type); continue }
         if (!esPrivado(jid) || !m.message) continue
         const ts = Number(m.messageTimestamp || 0) * 1000
@@ -246,10 +248,11 @@ export function crearConector(sock, { propio = () => '' } = {}) {
     if (!g) log(`no encontré el grupo «${C.grupo}». Grupos de este número: ${todos.map((x) => `«${x.subject}»`).join(', ') || 'ninguno'}`)
     return g || null
   }
-  async function destino() {
+  async function destino({ ya = false } = {}) {
     if (!C.grupo) return propio()
-    // se busca una vez cada 6 h si lo encontró, o cada 10 min si todavía no
-    if (Date.now() - grupo.t > (grupo.jid ? 6 * 3600e3 : 10 * 60000)) {
+    // se busca una vez cada 6 h si lo encontró, o cada minuto si todavía no (sin él, el bot no lee las órdenes
+    // ni las consultas del equipo)
+    if (Date.now() - grupo.t > (grupo.jid ? 6 * 3600e3 : ya ? 10000 : 60000)) {
       grupo.t = Date.now()
       try {
         const g = await buscarGrupo()
@@ -412,7 +415,13 @@ async function conectar({ vincular = false, numero = '' } = {}) {
             await dormir(4000); fin = true; sock.end(undefined); return terminar(0)
           }
           await latido()
-          setTimeout(() => conector?.destino().catch(() => {}), 5000)   // busca el grupo de registro al conectarse
+          // busca el grupo de registro al conectarse; si WhatsApp no contesta, reintenta (5 s, 1, 2, 4… hasta 15 min)
+          const buscar = (espera) => setTimeout(async () => {
+            if (fin || !e.conectado) return
+            const jid = await conector?.destino().catch(() => '')
+            if (!jid || !String(jid).endsWith('@g.us')) buscar(Math.min(espera * 2, 15 * 60000))
+          }, espera)
+          buscar(5000)
         }
         if (u.connection === 'close' && !fin) {
           e.conectado = false
