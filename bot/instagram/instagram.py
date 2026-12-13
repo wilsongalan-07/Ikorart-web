@@ -5,7 +5,9 @@ Entra a la cuenta de Instagram del negocio con usuario y contraseña (una sola v
 guarda, solo la sesión) y revisa los mensajes directos. No usa la API de Meta: es una conexión NO oficial
 (librería instagrapi) y Instagram puede pedir verificaciones o limitar cuentas que actúen como robots, así
 que este conector va muy despacio a propósito:
-  · Solo trabaja dentro del horario del panel. Fuera de él no hace NINGUNA petición a Instagram.
+  · Responde dentro del horario del panel. Fuera de él solo revisa la bandeja cada 1-2 min, sin marcar
+    nada como visto, para dar UNA bienvenida (con el enlace de la web) a quien escribe por primera vez,
+    igual que WhatsApp; lo demás queda guardado en el panel sin responder.
   · Revisa la bandeja cada 15 a 22 s (al azar), solo los chats sin leer y las solicitudes de mensaje,
     para responder en unos 20 s; con una conversación en curso (un pedido paso a paso), cada 10-15 s.
     Si Instagram pide ir más despacio, hace una pausa larga sola.
@@ -115,12 +117,15 @@ class Conector:
             m = {}
         m.setdefault("hilos", {})
         m.setdefault("bot", [])
+        m.setdefault("fuera", {})
         return m
 
     def _escribir(self):
         if not self.guardar:
             return
         self.mem["bot"] = self.mem["bot"][-500:]
+        if len(self.mem["fuera"]) > 300:
+            self.mem["fuera"] = dict(sorted(self.mem["fuera"].items(), key=lambda kv: kv[1])[-300:])
         tmp = C["estado"] + ".tmp"
         with open(tmp, "w") as f:
             json.dump(self.mem, f)
@@ -142,6 +147,63 @@ class Conector:
         hilos.sort(key=lambda t: t.last_activity_at or datetime.datetime.min)
         for t in hilos:
             self.hilo(t, propio)
+
+    # -- fuera de horario: solo la bienvenida a quien escribe por primera vez
+    def revisar_fuera(self):
+        propio = str(self.cl.user_id)
+        hilos = [(t, False) for t in self.cl.direct_threads(amount=10, selected_filter="unread", thread_message_limit=10)]
+        dormir(random.uniform(0.5, 1.5))
+        hilos += [(t, True) for t in self.cl.direct_pending_inbox(amount=5)]
+        for t, pendiente in hilos:
+            self.bienvenida(t, propio, pendiente)
+
+    def bienvenida(self, t, propio, pendiente):
+        if t.is_group or not t.users:
+            return
+        tid = str(t.id)
+        otro = t.users[0]
+        cliente, usuario = str(otro.pk), otro.username
+        msgs = sorted(t.messages, key=lambda m: m.timestamp)
+        ya = any(es_propio(m, propio) for m in msgs)  # ya se le escribió antes: no es primera vez
+        hecho = max(self.mem["fuera"].get(tid, 0), self.mem["hilos"].get(tid, 0))
+        nuevos = [m for m in msgs if texto_de(m) and m.timestamp.timestamp() > hecho and segundos(m.timestamp) < C["edad_max"]]
+        if not nuevos:
+            return
+        if segundos(nuevos[-1].timestamp) < C["silencio"]:
+            return  # aún está escribiendo: en la próxima vuelta
+        g = nucleo("/guardar", {"canal": "instagram", "cliente": cliente, "usuario": usuario,
+                                "mensajes": [{"texto": texto_de(m)[:2000], "mid": str(m.id)} for m in nuevos]})
+        self.mem["fuera"][tid] = nuevos[-1].timestamp.timestamp()
+        self._escribir()
+        texto = None if ya else (g.get("bienvenida") or {}).get("texto")
+        if not texto:
+            return  # queda guardado en el panel; se responde cuando empiece el horario
+        hace_hora = time.time() - 3600
+        self.envios = [x for x in self.envios if x > hace_hora]
+        if len(self.envios) >= C["max_hora"]:
+            log(f"pausa: ya respondió {C['max_hora']} mensajes en la última hora (sin bienvenida a @{usuario})")
+            return
+        espera = self.ultimo_envio + random.uniform(C["separacion"], C["separacion"] * 1.6) - time.time()
+        dormir(espera)
+        if pendiente:  # solicitud de mensaje: se acepta para poder saludar
+            self.cl.direct_pending_approve(int(t.id))
+            dormir(random.uniform(1, 2))
+        self.cl.direct_send_seen(int(t.id))
+        dormir(random.uniform(2, 4) + min(5, max(2, len(texto) * 0.02)))
+        enviado = self.cl.direct_send(texto, thread_ids=[int(t.id)])
+        mid = str(getattr(enviado, "id", "") or "")
+        if mid:
+            self.mem["bot"].append(mid)
+        self.mem["hilos"][tid] = self.mem["fuera"][tid]
+        self.ultimo_envio = time.time()
+        self.envios.append(self.ultimo_envio)
+        self._escribir()
+        try:
+            nucleo("/enviado", {"canal": "instagram", "cliente": cliente, "usuario": usuario, "texto": texto,
+                                "mid": mid or None, "aparte": True})
+        except Exception as e:
+            log("enviado:", e)
+        log(f"bienvenida a @{usuario} (fuera de horario)")
 
     def hilo(self, t, propio):
         if t.is_group or not t.users:
@@ -300,15 +362,22 @@ def servicio():
             dormir(15)
             continue
         try:
-            permitido = nucleo("/permitido?canal=instagram").get("si") is True
+            p = nucleo("/permitido?canal=instagram")
+            permitido = p.get("si") is True
         except Exception as e:
             log("núcleo:", e)
             dormir(30)
             continue
-        if not permitido:  # fuera de horario: Instagram ni se entera
+        fuera = not permitido
+        if fuera and p.get("motivo") != "fuera de horario":  # bot o canal apagado: Instagram ni se entera
             proxima_vuelta = ahora + 60
             continue
         try:
+            if fuera:  # fuera de horario: solo la bienvenida a quien escribe por primera vez, revisando más despacio
+                conector.revisar_fuera()
+                texto, conectado = f"Fuera de horario: solo da la bienvenida. Última revisión: {time.strftime('%H:%M')}.", True
+                proxima_vuelta = time.time() + random.uniform(60, 120)
+                continue
             conector.revisar()
             fallos = 0
             texto, conectado = f"Conectado. Última revisión: {time.strftime('%H:%M')}.", True

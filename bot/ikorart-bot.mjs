@@ -421,9 +421,12 @@ export function crearServidor() {
         const b = await leerJson(req)
         if (!CANALES.includes(b.canal) || !b.cliente) return json(res, 400, { error: 'canal o cliente' })
         // primera vez que escribe: aunque el bot esté fuera de su horario, saluda y comparte la web (una sola vez)
-        const primera = b.canal === 'whatsapp' && E.BIENVENIDA !== '0' && await esPrimeraVez(b.canal, b.cliente).catch(() => false)
+        const primera = E.BIENVENIDA !== '0' && await esPrimeraVez(b.canal, b.cliente).catch(() => false)
         for (const m of (b.mensajes || []).slice(0, 20)) if (m?.texto) await guardarMsg(b.canal, b.cliente, b.usuario, 'cliente', m.texto, m.mid)
-        return json(res, 200, { ok: true, bienvenida: primera ? bienvenida(datosWeb(), { nombre: b.usuario || '' }) : null })
+        let bv = primera ? bienvenida(datosWeb(), { nombre: b.canal === 'instagram' ? '' : (b.usuario || '') }) : null
+        // Instagram no muestra negritas con *…*: se quitan
+        if (bv && b.canal === 'instagram') bv = { ...bv, texto: bv.texto.replace(/\*([^*\n]+)\*/g, '$1') }
+        return json(res, 200, { ok: true, bienvenida: bv })
       }
       if (url.pathname === '/avisos') {
         const detalle = avisos.splice(0)
