@@ -248,9 +248,9 @@ dns_estado() {
   dice "Lista actualizada: $(date -r /etc/unbound/ikorart-bloqueo.conf '+%Y-%m-%d %H:%M' 2>/dev/null || echo nunca)"
   dice "Permitidos a mano: $(grep -c . "$DNS_PERMITIDOS" 2>/dev/null || echo 0)"
   local a b
-  a="$(dig +short +time=3 +tries=1 @"$DNS_IP" doubleclick.net A 2>/dev/null | head -1)"
+  a="$(dig +short +time=3 +tries=1 @"$DNS_IP" ad-emea.doubleclick.net A 2>/dev/null | head -1)"
   b="$(dig +short +time=5 +tries=1 @"$DNS_IP" ikorart.com A 2>/dev/null | tail -1)"
-  dice "Prueba publicidad (doubleclick.net): ${a:-bloqueado ✓}"
+  dice "Prueba publicidad (ad-emea.doubleclick.net): ${a:-bloqueado ✓}"
   dice "Prueba normal (ikorart.com): ${b:-sin respuesta ✗}"
 }
 
