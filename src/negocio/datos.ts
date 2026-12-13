@@ -21,6 +21,8 @@ export type Insumo = {
   minimo: number; costo: number; principal: boolean; activo: boolean
   /** cuántas unidades trae un paquete (la rosa: 24) y lo que cuesta el paquete; costo = costo_paquete / por_paquete */
   por_paquete: number; costo_paquete: number
+  /** flor (rosa, rusco…) o artículo (papel coreano, lazo, caja…) */
+  tipo: 'flor' | 'articulo'
   stock: number; valor: number; ultimo_movimiento: string | null
 }
 export type Receta = { id: number; ramo_id: string; grupo: string; insumo: string | null; cantidad: number }
@@ -140,7 +142,14 @@ export async function textoError(r: Response): Promise<string> {
 export type Datos = {
   pedidos: Pedido[]; insumos: Insumo[]; recetas: Receta[]; movimientos: Movimiento[]
   cuentas: Cuenta[]; gastos: Gasto[]
+  /** la base aún no tiene paquetes ni tipos: falta ejecutar negocio-vps.sh en el servidor */
+  faltaActualizar: boolean
 }
+
+/** Si la base es vieja y no trae «tipo», se adivina por el grupo. */
+const ARTICULOS = /papel|lazo|cinta|caja|dije|empaque|tarjeta|celof|base|bolsa|carton|cartón|globo|peluche|chocolate/i
+export const tipoDe = (i: { tipo?: string; grupo: string; nombre: string }): 'flor' | 'articulo' =>
+  i.tipo === 'flor' || i.tipo === 'articulo' ? i.tipo : ARTICULOS.test(`${i.grupo} ${i.nombre}`) ? 'articulo' : 'flor'
 
 export async function cargarTodo(pedir: Pedir): Promise<Datos> {
   const rutas = [
@@ -160,11 +169,13 @@ export async function cargarTodo(pedir: Pedir): Promise<Datos> {
   return {
     pedidos: n(pedidos, ['precio', 'descuento', 'delivery_cobrado', 'delivery_pagado', 'total', 'monto_bs', 'tasa', 'cantidad']),
     insumos: n<Insumo>(insumos, ['minimo', 'costo', 'stock', 'valor', 'por_paquete', 'costo_paquete'])
-      .map((i) => ({ ...i, por_paquete: i.por_paquete || 1, costo_paquete: i.costo_paquete ?? 0 })),
+      // con la base vieja no hay precio de paquete: se usa el costo por unidad que tenga
+      .map((i) => ({ ...i, por_paquete: i.por_paquete || 1, costo_paquete: i.costo_paquete ?? i.costo ?? 0, tipo: tipoDe(i) })),
     recetas: n(recetas, ['cantidad']),
     movimientos: n(movimientos, ['cantidad', 'costo_unit']),
     cuentas: n(cuentas, ['saldo_inicial']),
     gastos: n(gastos, ['monto', 'monto_bs', 'tasa']),
+    faltaActualizar: insumos.length > 0 && !('por_paquete' in insumos[0] && 'tipo' in insumos[0]),
   }
 }
 

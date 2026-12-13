@@ -196,21 +196,61 @@
 .ng-receta__nueva { display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px 16px; align-items: end; }
 
 /* ---------------------------------------------------------------- costos */
-.ng-aviso-costos { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
-.ng-aviso-costos .pn-nota { margin-bottom: 0; }
-.ng-checks-mt { margin-top: 4px; }
-.ng-costos__cab, .ng-costo__fila { display: grid; grid-template-columns: minmax(0, 1fr) 92px 84px 96px 120px 16px; gap: 16px; align-items: center; }
-.ng-costos__cab { padding: 0 4px 8px; font: 500 11px/1 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); }
-.ng-costo__fila > span:first-child { display: grid; gap: 4px; min-width: 0; }
-.ng-costo__fila .ng-mono { font-size: 14.5px; font-variant-numeric: tabular-nums; }
-.ng-margen { display: grid; justify-items: end; gap: 6px; }
-.ng-margen__barra { display: block; width: 100%; max-width: 110px; height: 4px; border-radius: 2px; background: rgba(248, 230, 210, 0.1); overflow: hidden; }
+.ng-nota-costos { margin: 0; }
+.ng-subvistas { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ng-subvistas button { min-height: 40px; padding: 0 16px; border: 1px solid var(--ik-line); border-radius: 999px; background: transparent; color: var(--rs-cream-soft); font: 500 13.5px/1 var(--rs-sans); cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+.ng-subvistas button:hover { color: var(--rs-cream); border-color: var(--ik-line-2); }
+.ng-subvistas button[aria-pressed='true'] { background: rgba(230, 207, 160, 0.16); border-color: rgba(230, 207, 160, 0.45); color: var(--ik-champ); }
+.ng-hoja__titulo { display: flex; justify-content: space-between; align-items: start; gap: 12px 24px; flex-wrap: wrap; padding: 20px 18px 14px; border-bottom: 1px solid var(--ik-line); }
+.ng-hoja__titulo--0 { padding: 0 0 14px; }
+.ng-hoja__titulo h2 { margin: 0 0 6px; }
+.ng-hoja__titulo .pn-nota { margin: 0; max-width: 70ch; }
+.ng-fuerte { font-weight: 600; }
+.ng-nombre-btn { padding: 4px 0; border: 0; background: none; color: var(--rs-cream); font: 500 14.5px/1.2 var(--rs-sans); text-align: left; cursor: pointer; }
+.ng-ramo-n button { padding: 4px 0; border: 0; background: none; color: var(--rs-cream); font: 400 20px/1.1 var(--rs-serif); text-align: left; cursor: pointer; white-space: nowrap; }
+.ng-ramo-l { max-width: 340px; font-size: 13px; color: var(--rs-cream-soft); }
+.ng-tabla-ramos td { vertical-align: middle; }
+.ng-margen__barra { display: block; width: 90px; height: 4px; margin: 6px 0 0 auto; border-radius: 2px; background: rgba(248, 230, 210, 0.1); overflow: hidden; }
 .ng-margen__barra b { display: block; height: 100%; border-radius: 2px; background: var(--ik-champ); }
-.ng-costo__linea { grid-template-columns: 56px minmax(0, 1fr) 80px auto; }
-.ng-costo__total { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 6px 0 4px; padding: 14px 0; border-top: 1px solid var(--ik-line); border-bottom: 1px solid var(--ik-line); }
-.ng-costo__total div { display: grid; gap: 4px; }
+.ng-detalle-fila > td { padding: 0 !important; background: rgba(230, 207, 160, 0.04); }
+.ng-hoja .ng-tabla .ng-detalle-fila > td:first-child { position: static; background: rgba(230, 207, 160, 0.04); }
+.ng-receta-det { display: grid; gap: 14px; padding: 16px 18px 20px; max-width: 900px; }
+.ng-receta-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ng-receta-tabla th { padding: 0 8px 8px; font: 500 11px/1.2 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); text-align: left; border-bottom: 1px solid var(--ik-line); }
+.ng-receta-tabla td { padding: 10px 8px; border-bottom: 1px solid rgba(248, 230, 210, 0.07); vertical-align: middle; }
+.ng-costo__total { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 14px 0; border-top: 1px solid var(--ik-line); border-bottom: 1px solid var(--ik-line); }
+.ng-costo__total div { display: grid; gap: 6px; align-content: start; }
 .ng-costo__total dt { font: 500 11px/1.2 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); }
-.ng-costo__total dd { margin: 0; font: 400 22px/1.1 var(--rs-serif); }
+.ng-costo__total dd { margin: 0; font: 400 24px/1.1 var(--rs-serif); }
+.ng-receta__nueva--3 { grid-template-columns: minmax(0, 2fr) 110px auto; }
+.ng-receta__nueva--cot { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 100px auto; margin-bottom: 16px; }
+.ng-cotizar { display: grid; gap: 4px; }
+.ng-cot-res { display: grid; gap: 10px; margin-top: 16px; }
+.ng-cant { width: 80px; min-height: 36px; padding: 0 8px; border: 1px solid var(--ik-line-2); border-radius: 8px; background: transparent; color: var(--rs-cream); font: 400 14px/1 var(--rs-sans); text-align: right; color-scheme: dark; }
+.ng-precio { display: inline-flex; align-items: center; gap: 4px; font: 400 24px/1.1 var(--rs-serif); }
+.ng-precio input { width: 110px; min-height: 40px; padding: 0 8px; border: 1px solid var(--ik-line-2); border-radius: 8px; background: transparent; color: var(--rs-cream); font: 400 22px/1 var(--rs-serif); color-scheme: dark; }
+.ng-seg--ancho { margin-bottom: 6px; }
+.ng-tabla--libre { max-height: none; }
+.ng-hoja .ng-tabla .ng-receta-tabla td:first-child, .ng-hoja .ng-tabla .ng-receta-tabla th { position: static; background: none; }
+@media (max-width: 640px) {
+  /* ramos y recetas como tarjetas: nombre arriba y las cifras debajo con su etiqueta */
+  .ng-tabla-ramos thead, .ng-receta-tabla thead { display: none; }
+  .ng-tabla-ramos, .ng-tabla-ramos tbody, .ng-receta-tabla, .ng-receta-tabla tbody { display: block; }
+  .ng-tabla-ramos tr.ng-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 14px 16px; border-bottom: 1px solid rgba(248, 230, 210, 0.07); }
+  .ng-tabla-ramos tr.ng-fila td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; background: none !important; position: static !important; }
+  .ng-tabla-ramos tr.ng-fila td.ng-ramo-n { grid-column: 1 / -1; }
+  .ng-tabla-ramos tr.ng-fila td.ng-ramo-l { display: block; grid-column: 1 / -1; max-width: none; margin-top: -6px; }
+  .ng-tabla-ramos tr.ng-fila td.ng-ramo-l::before { display: none; }
+  .ng-tabla-ramos td[data-k]::before, .ng-receta-tabla td[data-k]::before { content: attr(data-k); display: block; margin-bottom: 4px; font: 500 10px/1 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); }
+  .ng-tabla-ramos .ng-margen__barra { margin-left: 0; }
+  .ng-tabla-ramos tr.ng-detalle-fila { display: block; }
+  .ng-tabla-ramos tr.ng-detalle-fila > td { display: block; }
+  .ng-receta-det { padding: 14px 16px 18px; }
+  .ng-receta-tabla tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid rgba(248, 230, 210, 0.07); }
+  .ng-receta-tabla td { padding: 0 !important; border: 0 !important; text-align: left !important; }
+  .ng-receta-tabla td:first-child { grid-column: 1 / -1; }
+  .ng-receta-tabla td:last-child { grid-column: 1 / -1; }
+}
 
 /* ---------------------------------------------------------------- finanzas */
 .ng-res { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ik-line-2); font: 500 12px/1.2 var(--rs-sans); color: var(--rs-cream-soft); }
@@ -244,23 +284,18 @@
   .ng-cifras4, .ng-esqueleto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ng-receta__nueva { grid-template-columns: 80px minmax(0, 1fr); }
   .ng-receta__nueva > :nth-child(3) { grid-column: 1 / -1; }
+  .ng-receta__nueva--3, .ng-receta__nueva--cot { grid-template-columns: minmax(0, 1fr) 100px; }
+  .ng-receta__nueva--3 > :first-child, .ng-receta__nueva--cot > :nth-child(-n+2) { grid-column: 1 / -1; }
+  .ng-receta__nueva--3 > :nth-child(3) { grid-column: auto; }
 }
 @media (max-width: 640px) {
   .ng-dos, .ng-tres { grid-template-columns: minmax(0, 1fr); }
   .ng-dos--ramo { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
   .ng-entrada__campos, .ng-entrada__campos--gasto { grid-template-columns: minmax(0, 1fr); }
   .ng-ancho { grid-column: auto; }
+  .ng-costo__total { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ng-receta__fila { grid-template-columns: minmax(0, 1fr) 16px; }
   .ng-receta__l { grid-column: 1; grid-row: 2; white-space: normal; }
-  .ng-costos__cab { display: none; }
-  .ng-costo__fila { grid-template-columns: repeat(4, minmax(0, 1fr)) 16px; gap: 8px 12px; }
-  .ng-costo__fila > span:first-child { grid-column: 1 / -1; grid-row: 1; }
-  .ng-costo__fila > .ng-num { grid-row: 2; align-self: start; text-align: left !important; justify-items: start; }
-  .ng-costo__fila > .ng-num::before { content: attr(data-k); display: block; margin-bottom: 3px; font: 500 10px/1 var(--rs-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rs-cream-soft); }
-  .ng-costo__fila svg { grid-column: 5; grid-row: 1; }
-  .ng-costo__linea { grid-template-columns: 44px minmax(0, 1fr) auto; }
-  .ng-costo__linea > .ng-num { grid-column: 2; }
-  .ng-costo__total { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ng-detalle li { grid-template-columns: 60px minmax(0, 1fr) auto; }
   .ng-detalle li > :nth-child(2), .ng-detalle li > :nth-child(5) { display: none; }
   .ng-secciones button { padding: 0 14px; font-size: 17px; }

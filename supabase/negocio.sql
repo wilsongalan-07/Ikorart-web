@@ -112,6 +112,8 @@ drop view if exists public.inventario;
 alter table public.insumos add column if not exists por_paquete numeric(10, 2) not null default 1 check (por_paquete > 0 and por_paquete < 100000);
 alter table public.insumos add column if not exists costo_paquete numeric(10, 2) not null default 0 check (costo_paquete >= 0 and costo_paquete < 1000000);
 alter table public.insumos alter column costo type numeric(12, 4);
+-- flor (rosa, girasol, rusco…) o artículo (papel coreano, lazo, caja…): el panel los muestra por separado
+alter table public.insumos add column if not exists tipo text not null default 'flor' check (tipo in ('flor', 'articulo'));
 -- los que ya tenían costo por unidad pasan a tener precio de paquete (paquete de 1)
 update public.insumos set costo_paquete = round(costo * por_paquete, 2) where costo_paquete = 0 and costo > 0;
 
@@ -486,11 +488,20 @@ insert into public.insumos (codigo, nombre, grupo, color, principal) values
   ('LIR-BLA', 'Lirio blanco', 'Lirio', 'blanco', false)
 on conflict (codigo) do nothing;
 
--- materiales con su paquete y precio (se editan después en Panel → Negocio → Costos)
-insert into public.insumos (codigo, nombre, grupo, color, unidad, por_paquete, costo_paquete, principal) values
-  ('PAP-COR', 'Papel coreano', 'Papel', '', 'pliego', 20, 3.5, true),
-  ('RUS-VER', 'Rusco', 'Follaje', 'verde', 'vara', 16, 7, true)
+-- materiales con su paquete y precio (se editan después en Panel → Costos)
+insert into public.insumos (codigo, nombre, grupo, color, unidad, por_paquete, costo_paquete, principal, tipo) values
+  ('PAP-COR', 'Papel coreano', 'Papel', '', 'pliego', 20, 3.5, true, 'articulo'),
+  ('RUS-VER', 'Rusco', 'Follaje', 'verde', 'vara', 16, 7, true, 'flor'),
+  ('CINTA', 'Cinta de raso', 'Cinta', '', 'unidad', 20, 4, true, 'articulo'),
+  ('LAZO', 'Lazo', 'Lazo', '', 'unidad', 1, 0.4, true, 'articulo'),
+  ('CAJA', 'Caja', 'Caja', '', 'unidad', 1, 4, true, 'articulo'),
+  ('DIJE', 'Dije', 'Dije', '', 'unidad', 40, 8, true, 'articulo')
 on conflict (codigo) do nothing;
+-- lo que no es flor pasa a «artículo» (una vez: si el equipo lo cambia en el panel, se respeta)
+update public.insumos set tipo = 'articulo'
+where tipo = 'flor' and codigo in ('PAP-COR', 'CINTA', 'LAZO', 'CAJA', 'DIJE')
+  and not exists (select 1 from public.negocio_ajustes where clave = 'tipos_listos');
+insert into public.negocio_ajustes (clave, valor) values ('tipos_listos', '1') on conflict (clave) do nothing;
 -- la rosa llega en paquetes de 24 a 13 $ (solo si aún no se le puso paquete ni precio)
 update public.insumos set por_paquete = 24, costo_paquete = 13
 where grupo = 'Rosa' and por_paquete = 1 and costo_paquete = 0;

@@ -15,9 +15,9 @@ import { Finanzas } from './Finanzas'
 import './negocio.css'
 
 const SECCIONES = [
-  ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['inventario', 'Inventario'], ['costos', 'Costos'], ['finanzas', 'Finanzas'],
+  ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['inventario', 'Inventario'], ['finanzas', 'Finanzas'],
 ] as const
-type Seccion = (typeof SECCIONES)[number][0]
+type Seccion = (typeof SECCIONES)[number][0] | 'costos'
 
 export type Comun = {
   pedir: Pedir
@@ -26,11 +26,13 @@ export type Comun = {
   avisar: (t: string) => void
 }
 
-export function PanelNegocio({ pedir }: { pedir: Pedir }) {
-  const [sec, setSec] = useState<Seccion>(() => {
+/** `fija`: muestra solo esa sección, sin la barra (Costos tiene su propia pestaña arriba en el panel). */
+export function PanelNegocio({ pedir, fija }: { pedir: Pedir; fija?: Seccion }) {
+  const [elegida, setSec] = useState<Seccion>(() => {
     const s = location.hash.split('/')[1]
     return SECCIONES.some(([id]) => id === s) ? (s as Seccion) : 'pedidos'
   })
+  const sec = fija ?? elegida
   const ir = (s: Seccion) => { setSec(s); history.replaceState(null, '', s === 'pedidos' ? location.pathname : `#negocio/${s}`) }
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState('')
@@ -56,13 +58,13 @@ export function PanelNegocio({ pedir }: { pedir: Pedir }) {
 
   return (
     <TasaProvider>
-      <div className="ng-barra">
+      {!fija && <div className="ng-barra">
         <nav className="ng-secciones" aria-label="Secciones del negocio">
           {SECCIONES.map(([id, n]) => (
             <button key={id} type="button" aria-pressed={sec === id} onClick={() => ir(id)}>{n}</button>
           ))}
         </nav>
-      </div>
+      </div>}
 
       {error && (
         <div className="pn-marco ng-falla" role="alert">
@@ -76,7 +78,7 @@ export function PanelNegocio({ pedir }: { pedir: Pedir }) {
         <div key={sec} className="pn-cambio ng-sec">
           {sec === 'pedidos' && <Pedidos pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
           {sec === 'clientes' && <Clientes pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
-          {sec === 'inventario' && <Inventario pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} irCostos={() => ir('costos')} />}
+          {sec === 'inventario' && <Inventario pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
           {sec === 'costos' && <Costos pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
           {sec === 'finanzas' && <Finanzas pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
         </div>

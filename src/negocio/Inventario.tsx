@@ -13,7 +13,7 @@ import {
 
 const CUENTAS_PAGO = [['efectivo_usd', 'Efectivo $'], ['pago_movil', 'Pago Móvil'], ['zelle', 'Zelle'], ['binance', 'Binance'], ['efectivo_bs', 'Efectivo Bs'], ['otro', 'Otro']] as const
 
-export function Inventario({ pedir, datos, recargar, avisar, irCostos }: Comun & { irCostos: () => void }) {
+export function Inventario({ pedir, datos, recargar, avisar }: Comun) {
   const { insumos, movimientos, pedidos } = datos
   const [q, setQ] = useState('')
   const [soloBajos, setSoloBajos] = useState(false)
@@ -48,6 +48,11 @@ export function Inventario({ pedir, datos, recargar, avisar, irCostos }: Comun &
 
   return (
     <>
+      {datos.faltaActualizar && (
+        <div className="pn-marco ng-falla" role="alert">
+          <p className="pn-error">La base de datos del servidor todavía no tiene los paquetes: en el servidor ejecuta <code>bash /opt/ikorart/scripts/negocio-vps.sh</code> y recarga esta página.</p>
+        </div>
+      )}
       <div className="pn-head">
         <h1>Inventario</h1>
         <div className="ng-acciones">
@@ -109,13 +114,7 @@ export function Inventario({ pedir, datos, recargar, avisar, irCostos }: Comun &
         )}
       </section>
 
-      <section className="pn-marco pn-card ng-aviso-costos">
-        <div>
-          <h2>Recetas y costo de los ramos</h2>
-          <p className="pn-nota">Lo que lleva cada ramo (lo que se descuenta al pagarse un pedido), cuánto cuesta hacerlo, la ganancia y el margen están en <b>Costos</b>.</p>
-        </div>
-        <button type="button" className="ik-btn" onClick={irCostos}>Ir a Costos</button>
-      </section>
+      <p className="pn-nota ng-nota-costos">Las recetas de los ramos, el precio de cada paquete, cuánto cuesta hacer cada ramo y cuánto te queda están en la pestaña <b>Costos</b> (arriba).</p>
 
       <section className="pn-marco pn-card">
         <h2>Movimientos</h2>
@@ -142,7 +141,7 @@ export function Inventario({ pedir, datos, recargar, avisar, irCostos }: Comun &
         {movimientos.length > verMov && <button type="button" className="ik-btn pn-mas" onClick={() => setVerMov((n) => n + 60)}>Ver más</button>}
       </section>
 
-      {editando && <EditorInsumo insumo={editando} pedir={pedir} cerrar={() => setEditando(null)} listo={async (t) => { await recargar(); avisar(t) }} grupos={[...new Set(insumos.map((i) => i.grupo))]} />}
+      {editando && <EditorInsumo insumo={editando} pedir={pedir} cerrar={() => setEditando(null)} listo={async (t) => { await recargar(); avisar(t) }} grupos={[...new Set(insumos.map((i) => i.grupo))]} conTipo={!datos.faltaActualizar} />}
     </>
   )
 }
@@ -266,11 +265,11 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
 }
 
 /* ------------------------------------------------------------------ editor de código */
-export function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo: Partial<Insumo>; pedir: Comun['pedir']; cerrar: () => void; listo: (t: string) => Promise<void>; grupos: string[] }) {
+export function EditorInsumo({ insumo, pedir, cerrar, listo, grupos, conTipo = true }: { insumo: Partial<Insumo>; pedir: Comun['pedir']; cerrar: () => void; listo: (t: string) => Promise<void>; grupos: string[]; conTipo?: boolean }) {
   const nuevo = !insumo.codigo
   const [f, setF] = useState({
     codigo: insumo.codigo ?? '', nombre: insumo.nombre ?? '', grupo: insumo.grupo ?? '', color: insumo.color ?? '', unidad: insumo.unidad ?? 'unidad',
-    minimo: String(insumo.minimo ?? 0), por_paquete: String(insumo.por_paquete ?? 1), costo_paquete: String(insumo.costo_paquete ?? 0), principal: insumo.principal ?? false, activo: insumo.activo ?? true,
+    minimo: String(insumo.minimo ?? 0), por_paquete: String(insumo.por_paquete ?? 1), costo_paquete: String(insumo.costo_paquete ?? 0), tipo: insumo.tipo ?? 'flor', principal: insumo.principal ?? false, activo: insumo.activo ?? true,
   })
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -292,7 +291,8 @@ export function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo:
     setOcupado(true)
     try {
       const fila = { codigo, nombre: f.nombre.trim(), grupo: f.grupo.trim(), color: f.color.trim(), unidad: f.unidad.trim() || 'unidad',
-        minimo: Number(f.minimo) || 0, por_paquete: Number(f.por_paquete) > 0 ? Number(f.por_paquete) : 1, costo_paquete: Number(f.costo_paquete) || 0, principal: f.principal, activo: f.activo }
+        minimo: Number(f.minimo) || 0, por_paquete: Number(f.por_paquete) > 0 ? Number(f.por_paquete) : 1, costo_paquete: Number(f.costo_paquete) || 0, principal: f.principal, activo: f.activo,
+        ...(conTipo ? { tipo: f.tipo } : {}) }
       await guardar(pedir, 'insumos', fila, nuevo ? undefined : `codigo=eq.${encodeURIComponent(insumo.codigo!)}`)
       await listo(nuevo ? `Código ${codigo} creado` : `${codigo} guardado`)
       cerrar()
@@ -310,8 +310,13 @@ export function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo:
         </header>
         <fieldset className="ng-grupo">
           <legend>Datos</legend>
+          <div className="ng-seg ng-seg--ancho" role="radiogroup" aria-label="Qué es">
+            {([['flor', 'Flor o follaje'], ['articulo', 'Artículo (papel, lazo, caja…)']] as const).map(([id, t]) => (
+              <label key={id}><input type="radio" name="tipo-ins" checked={f.tipo === id} onChange={() => pon('tipo', id)} /><span>{t}</span></label>
+            ))}
+          </div>
           <div className="ng-dos">
-            <label className="ng-campo"><span>Grupo</span><input list="ng-grupos" value={f.grupo} maxLength={30} onChange={(e) => pon('grupo', e.target.value)} placeholder="Rosa, Papel, Lazo…" /><datalist id="ng-grupos">{grupos.map((g) => <option key={g} value={g} />)}</datalist></label>
+            <label className="ng-campo"><span>Grupo</span><input list="ng-grupos" value={f.grupo} maxLength={30} onChange={(e) => pon('grupo', e.target.value)} placeholder={f.tipo === 'articulo' ? 'Papel, Lazo, Caja…' : 'Rosa, Girasol, Follaje…'} /><datalist id="ng-grupos">{grupos.map((g) => <option key={g} value={g} />)}</datalist></label>
             <label className="ng-campo"><span>Color</span><input value={f.color} maxLength={30} onChange={(e) => pon('color', e.target.value)} placeholder="roja" /></label>
           </div>
           <div className="ng-dos">
