@@ -502,6 +502,31 @@ where grupo = 'Gerbera' and por_paquete = 1 and costo_paquete = 0;
 update public.insumos set por_paquete = 5, costo_paquete = 16
 where grupo = 'Lirio' and por_paquete = 1 and costo_paquete = 0;
 
+-- Flores que aún no están en el inventario (hoja de costos): para comprarlas y cotizar ramos.
+-- Entran con stock 0; si no se usan, se desactivan en Costos → Materiales. Se cargan una sola vez.
+insert into public.insumos (codigo, nombre, grupo, unidad, por_paquete, costo_paquete) values
+  ('ASTER', 'Aster', 'Aster', 'unidad', 10, 5),
+  ('ANTU', 'Anturio', 'Anturio', 'unidad', 20, 4.5),
+  ('AZUC', 'Azucena', 'Azucena', 'unidad', 2, 7),
+  ('ASTR', 'Astromelia', 'Astromelia', 'unidad', 20, 5),
+  ('AGAP', 'Agapanto', 'Agapanto', 'unidad', 10, 5),
+  ('CLAVLI', 'Clavellinas', 'Clavellinas', 'unidad', 15, 9),
+  ('CLAVEL', 'Clavel', 'Clavel', 'unidad', 20, 7),
+  ('ESTB', 'Estrellas de Belén', 'Estrellas de Belén', 'unidad', 15, 4),
+  ('GYPS', 'Gypsophila', 'Gypsophila', 'unidad', 4, 8),
+  ('EUCA', 'Eucalipto', 'Eucalipto', 'unidad', 4, 6),
+  ('MARG', 'Margarita natural', 'Margarita', 'unidad', 15, 7),
+  ('PINO', 'Pinopio', 'Pinopio', 'unidad', 15, 8),
+  ('POMP', 'Pompón', 'Pompón', 'unidad', 15, 8),
+  ('ROS-BEB', 'Rosa bebé', 'Rosa bebé', 'unidad', 20, 8),
+  ('SOLI', 'Soliester', 'Soliester', 'unidad', 20, 3),
+  ('STAT', 'Statis', 'Statis', 'unidad', 10, 6.5),
+  ('BOCA', 'Boca de dragón', 'Boca de dragón', 'unidad', 10, 0),
+  ('GREB', 'Green ball', 'Green ball', 'unidad', 10, 7),
+  ('HORT', 'Hortensia', 'Hortensia', 'unidad', 2, 4.5),
+  ('CALA', 'Cala', 'Cala', 'unidad', 6, 6)
+on conflict (codigo) do nothing;
+
 insert into public.recetas (ramo_id, grupo, cantidad)
 select v.ramo, v.grupo, v.n from (values
   ('terciopelo', 'Rosa', 1), ('dicha', 'Gerbera', 1), ('sol-de-oro', 'Girasol', 1), ('brindis', 'Rosa', 3),
