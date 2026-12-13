@@ -2,9 +2,9 @@
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import dorso from './assets/tarjeta-dorso.webp'
 import frenteImg from './assets/tarjeta-frente.webp'
-import { ZONAS, precio } from './ikorart.config'
+import { PAGOS, ZONAS, precio } from './ikorart.config'
 import { Flecha } from './comun'
-import { aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa } from './tasa'
+import { aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa, type Tasa } from './tasa'
 
 /* ------------------------------------------------------- tasa corta */
 export function TasaCorta() {
@@ -66,25 +66,30 @@ export type Entrega = {
   zona: string | null   // zona de la lista
   precio: number | null // delivery en $ de esa zona
   cotizar: boolean      // la dirección no aparece: pide cotización especial
-  direccion: string
+  direccion: string     // dirección exacta (zona de la lista o fuera de ella)
+  recibe: string        // quién recibe y su teléfono (delivery)
 }
-export const ENTREGA_INICIAL: Entrega = { modo: 'pickup', zona: null, precio: null, cotizar: false, direccion: '' }
-
-/** Líneas del mensaje de WhatsApp según la entrega elegida. */
-export function lineasEntrega(e: Entrega): string[] {
-  if (e.modo === 'pickup') return ['Entrega: pick-up (la ubicación me la envían al confirmar la compra).']
-  if (e.cotizar) {
-    return [
-      `Entrega: delivery a una dirección que no aparece en la lista: ${e.direccion.trim() || 'por confirmar'}.`,
-      'Quisiera la cotización especial de delivery para esa dirección (tiene costo adicional).',
-    ]
-  }
-  if (e.zona && e.precio) return [`Entrega: delivery, zona ${e.zona} (delivery ${precio(e.precio)}).`]
-  return ['Entrega: delivery (por confirmar la zona).']
-}
+export const ENTREGA_INICIAL: Entrega = { modo: 'pickup', zona: null, precio: null, cotizar: false, direccion: '', recibe: '' }
 
 /** Delivery que suma al total en dólares (0 si es pick-up o está por cotizar). */
 export const extraEntrega = (e: Entrega) => (e.modo === 'delivery' && !e.cotizar && e.precio ? e.precio : 0)
+
+function DatosEntrega({ value, onChange }: { value: Entrega; onChange: (e: Entrega) => void }) {
+  return (
+    <div className="ik-entrega__dir">
+      <label>
+        <span>Dirección exacta</span>
+        <textarea rows={2} maxLength={250} value={value.direccion} onChange={(e) => onChange({ ...value, direccion: e.target.value })}
+          placeholder="Calle, casa o edificio y un punto de referencia" />
+      </label>
+      <label>
+        <span>Quién recibe <i>(nombre y teléfono)</i></span>
+        <input value={value.recibe} maxLength={120} autoComplete="off" onChange={(e) => onChange({ ...value, recibe: e.target.value })}
+          placeholder="ej. María Pérez · 0412 000 0000" />
+      </label>
+    </div>
+  )
+}
 
 function EntregaBase({ value, onChange }: { value: Entrega; onChange: (e: Entrega) => void }) {
   const [q, setQ] = useState('')
@@ -147,7 +152,7 @@ function EntregaBase({ value, onChange }: { value: Entrega; onChange: (e: Entreg
                           type="button"
                           className="ik-chip"
                           aria-pressed={activa}
-                          onClick={() => onChange({ modo: 'delivery', zona: l, precio: g.precio, cotizar: false, direccion: '' })}
+                          onClick={() => onChange({ ...value, modo: 'delivery', zona: l, precio: g.precio, cotizar: false })}
                         >
                           {l}
                         </button>
@@ -160,11 +165,13 @@ function EntregaBase({ value, onChange }: { value: Entrega; onChange: (e: Entreg
           </div>
           {!hayZonas && <p className="ik-entrega__vacio">Esa zona no aparece en la lista.</p>}
 
+          {value.zona && !value.cotizar && <DatosEntrega value={value} onChange={onChange} />}
+
           {!value.cotizar ? (
             <button
               type="button"
               className="ik-link ik-entrega__cot"
-              onClick={() => onChange({ modo: 'delivery', zona: null, precio: null, cotizar: true, direccion: '' })}
+              onClick={() => onChange({ ...value, modo: 'delivery', zona: null, precio: null, cotizar: true })}
             >
               ¿No aparece tu dirección? Pide cotización especial <Flecha dir="e" />
             </button>
@@ -180,9 +187,14 @@ function EntregaBase({ value, onChange }: { value: Entrega; onChange: (e: Entreg
                   placeholder="Urbanización, calle y referencia"
                 />
               </label>
+              <label>
+                <span>Quién recibe <i>(nombre y teléfono)</i></span>
+                <input value={value.recibe} maxLength={120} autoComplete="off" onChange={(e) => onChange({ ...value, recibe: e.target.value })}
+                  placeholder="ej. María Pérez · 0412 000 0000" />
+              </label>
               <p className="ik-entrega__nota">
                 Esa dirección tiene un costo adicional. Te confirmamos el precio por WhatsApp.{' '}
-                <button type="button" className="ik-link" onClick={() => onChange(ENTREGA_INICIAL)}>Volver a la lista</button>
+                <button type="button" className="ik-link" onClick={() => onChange({ ...value, cotizar: false })}>Volver a la lista</button>
               </p>
             </div>
           )}
@@ -321,5 +333,84 @@ export function Tarjeta({ value, onChange }: { value: string; onChange: (v: stri
     </div>
   )
 }
-export const lineaTarjeta = (t: string) => (t.trim() ? `Tarjeta de dedicatoria: “${t.trim().replace(/\s+/g, ' ')}”` : '')
 
+
+/* ------------------------------------------------------- forma de pago */
+/** Mismo nombre que usa el asistente de WhatsApp: así lo reconoce al leer la comanda. */
+export const nombrePago = (id: string) =>
+  id === 'bolivares' ? 'Pago Móvil (bolívares)' : id === 'binance' ? 'Binance Pay (USDT)' : id === 'zelle' ? 'Zelle (USD)' : id
+
+export function ElegirPago({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  return (
+    <fieldset className="ik-entrega ik-pagosel">
+      <legend className="ik-entrega__leg">Forma de pago</legend>
+      <div className="ik-pagosel__l" role="radiogroup" aria-label="Forma de pago">
+        {PAGOS.map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={value === p.id} className="ik-tab" onClick={() => onChange(p.id)}>
+            <span className="ik-tab__n">{p.id === 'bolivares' ? 'Pago Móvil' : p.nombre}</span>
+            <span className="ik-tab__m">{p.moneda}</span>
+          </button>
+        ))}
+      </div>
+      <p className="ik-entrega__nota">Al enviar el pedido te respondemos con los datos para pagar.</p>
+    </fieldset>
+  )
+}
+
+/* ------------------------------------------------------- la comanda de la web */
+/* El mensaje que se abre en WhatsApp. El asistente lo lee línea por línea (bot/respuestas.mjs, pedidoWeb):
+   si cambias una etiqueta aquí, cámbiala también allá. */
+export const CABECERA_COMANDA = '🌸 *NUEVA ORDEN WEB · IKORART*'
+
+export type Comanda = {
+  ramo: { nombre: string; flores?: string; precio?: number | null }
+  color?: string
+  entrega: Entrega
+  fecha?: string          // AAAA-MM-DD
+  tarjeta?: string
+  nombre?: string
+  pago?: string           // id de PAGOS
+  referencia?: string
+  tasa?: Tasa | null
+}
+
+const diaLargo = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00`)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}
+const una = (t?: string) => (t || '').trim().replace(/\s+/g, ' ')
+
+export function mensajeComanda(c: Comanda): string {
+  const e = c.entrega
+  const base = c.ramo.precio ?? null
+  const extra = extraEntrega(e)
+  const total = base != null ? base + extra : null
+  const ramo = [c.ramo.nombre, c.ramo.flores, base != null ? precio(base) : ''].filter(Boolean).join(' · ')
+  const entrega = e.modo === 'pickup' ? 'Pick-up en el estudio · gratis'
+    : e.cotizar ? 'Delivery a una dirección fuera de la lista · por cotizar'
+    : e.zona && e.precio ? `Delivery a ${e.zona} · ${precio(e.precio)}`
+    : 'Delivery · zona por confirmar'
+  const l: (string | false)[] = [
+    CABECERA_COMANDA,
+    '_Estudio Floral · Valencia_',
+    '',
+    'Hola Ikorart, quiero hacer este pedido:',
+    '',
+    `💐 *Ramo:* ${ramo}`,
+    `🎨 *Color:* ${una(c.color) || 'a elección del florista'}`,
+    `${e.modo === 'pickup' ? '🏠' : '🚚'} *Entrega:* ${entrega}`,
+    e.modo === 'delivery' && `📍 *Dirección:* ${una(e.direccion) || 'por confirmar'}`,
+    e.modo === 'delivery' && `📱 *Recibe:* ${una(e.recibe) || 'por confirmar'}`,
+    `📅 *Fecha:* ${c.fecha ? diaLargo(c.fecha) : 'por coordinar'}`,
+    `💌 *Tarjeta:* ${una(c.tarjeta) ? `«${una(c.tarjeta)}»` : 'sin tarjeta'}`,
+    `👤 *A nombre de:* ${una(c.nombre) || 'por confirmar'}`,
+    `💳 *Pago:* ${c.pago ? nombrePago(c.pago) : 'por elegir'}`,
+    !!una(c.referencia) && `🧾 *Referencia:* ${una(c.referencia)}`,
+    '',
+    total != null && `💵 *Total: ${precio(total)}*${e.cotizar ? ' + delivery' : ''}${c.tasa ? ` · ≈ ${formatoBs(aBs(total, c.tasa))}` : ''}`,
+    total != null && c.tasa && `_Tasa euro BCV del ${fechaTasa(c.tasa)}_`,
+    '',
+    una(c.referencia) ? 'Adjunto la captura del pago. ¡Gracias! 🙏' : 'Quedo pendiente de la confirmación. ¡Gracias! 🙏',
+  ]
+  return l.filter((x) => x !== false).join('\n').replace(/\n{3,}/g, '\n\n')
+}

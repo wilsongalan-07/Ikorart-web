@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CATEGORIAS, MARCA, SERVICIOS, horarioTexto, precio, waLink, type Categoria, type Ramo } from './ikorart.config'
-import { aBs, fechaTasa, formatoBs, useTasa } from './tasa'
-import { AVISO_ANTICIPACION, EnBs, Flecha, FotoRamo, abrirWhatsApp, fechaLarga, minimoISO } from './comun'
-import { ENTREGA_INICIAL, Entrega, Tarjeta, Total, extraEntrega, lineaTarjeta, lineasEntrega, type Entrega as TEntrega } from './pedido'
+import { fechaTasa, useTasa } from './tasa'
+import { AVISO_ANTICIPACION, EnBs, Flecha, FotoRamo, abrirWhatsApp, minimoISO } from './comun'
+import { ENTREGA_INICIAL, ElegirPago, Entrega, Tarjeta, Total, extraEntrega, mensajeComanda, type Entrega as TEntrega } from './pedido'
 import { Pagina, urlDe, useLenisPagina } from './sitio'
 import { ULTIMO_RAMO, useRamos } from './ramos'
 import { registrar } from './metricas'
@@ -170,6 +170,9 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
   const [fecha, setFecha] = useState('')
   const [color, setColor] = useState('')
   const [tarjeta, setTarjeta] = useState('')
+  const [nombre, setNombre] = useState('')
+  const [pago, setPago] = useState('bolivares')
+  const [falta, setFalta] = useState('')
   const [entrega, setEntrega] = useState<TEntrega>(ENTREGA_INICIAL)
   const [shown, setShown] = useState<Ramo | null>(ramo)
 
@@ -184,6 +187,7 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
       setFecha('')
       setColor('')
       setTarjeta('')
+      setFalta('')
       setEntrega(ENTREGA_INICIAL)
       if (!d.open) d.showModal()
     } else if (d.open) {
@@ -224,23 +228,23 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
   const pedir = (e: FormEvent) => {
     e.preventDefault()
     if (!shown) return
+    // delivery sin zona: se pide antes de abrir WhatsApp
+    if (entrega.modo === 'delivery' && !entrega.zona && !entrega.cotizar) {
+      setFalta('Elige tu zona de delivery o pide la cotización especial.')
+      ref.current?.querySelector<HTMLInputElement>('.ik-entrega__buscar input')?.focus()
+      return
+    }
+    setFalta('')
     const total = shown.precio + extraEntrega(entrega)
-    const lineas = [
-      `Hola Ikorart, quiero pedir el ramo *${shown.nombre}* (${precio(shown.precio)}).`,
-      shown.descripcion,
-      ...lineasEntrega(entrega),
-      `Total: ${precio(total)}${tasa ? ` ≈ ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)})` : ''}${entrega.cotizar ? ' + delivery por cotizar' : ''}.`,
-      fecha
-        ? `¿Tienen disponibilidad para el ${fechaLarga(fecha)}?`
-        : '¿Tienen disponibilidad? Quisiera coordinar la fecha de entrega.',
-      color.trim() && `Color de preferencia: ${color.trim()}`,
-      lineaTarjeta(tarjeta),
-    ].filter(Boolean) as string[]
+    const texto = mensajeComanda({
+      ramo: { nombre: shown.nombre, flores: shown.flores, precio: shown.precio },
+      color, entrega, fecha, tarjeta, nombre, pago, tasa,
+    })
     registrar('pedido', {
       desde: 'ficha', ramo: shown.nombre, total, entrega: entrega.modo, zona: entrega.zona ?? (entrega.cotizar ? 'cotizar' : null),
-      tarjeta: Boolean(tarjeta.trim()),
+      tarjeta: Boolean(tarjeta.trim()), pago,
     })
-    abrirWhatsApp(lineas.join('\n'))
+    abrirWhatsApp(texto)
     onClose()
   }
 
@@ -291,7 +295,15 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
             </div>
             <p className="ik-aviso">{AVISO_ANTICIPACION} Horario: {horarioTexto}</p>
             <Tarjeta value={tarjeta} onChange={setTarjeta} />
+            <div className="ik-ficha__fields ik-ficha__fields--1">
+              <label>
+                <span>Pedido a nombre de</span>
+                <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Tu nombre y apellido" autoComplete="name" maxLength={60} required />
+              </label>
+            </div>
+            <ElegirPago value={pago} onChange={setPago} />
             <Total base={shown.precio} entrega={entrega} />
+            {falta && <p className="ik-aviso ik-aviso--agotado" role="alert">{falta}</p>}
             <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide ik-btn--oro">
               Pedir por WhatsApp <Flecha />
             </button>

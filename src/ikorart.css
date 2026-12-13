@@ -1754,3 +1754,21 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-vida:not(.is-visto) .ik-vida__rango { transform: none; }
   .ik-vida__rango { transition: none; }
 }
+
+/* forma de pago en la ficha: tres placas */
+.ik-pagosel__l { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ik-pagosel .ik-tab {
+  display: grid; gap: 6px; justify-items: start; text-align: left; min-height: 64px; padding: 12px;
+  border: 1px solid var(--ik-line-2); border-radius: 14px; background: rgba(31, 0, 12, 0.35);
+  transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ik-pagosel .ik-tab::after { display: none; }
+.ik-pagosel .ik-tab:active { transform: scale(0.97); }
+.ik-pagosel .ik-tab__n { font-size: 19px; line-height: 1.05; }
+.ik-pagosel .ik-tab[aria-checked='true'] { color: var(--rs-cream); border-color: var(--ik-champ); background: rgba(122, 24, 56, 0.4); box-shadow: inset 0 0 0 1px var(--ik-champ); }
+.ik-ficha__fields--1 { grid-template-columns: minmax(0, 1fr); }
+.ik-ficha .ik-entrega__dir input { width: 100%; min-width: 0; min-height: 50px; padding: 12px 14px; border: 1px solid var(--ik-line-2); border-radius: 12px; background: rgba(20, 2, 10, 0.5); color: var(--rs-cream); font: 400 16px/1.2 var(--rs-sans); outline: none; }
+.ik-ficha .ik-entrega__dir input:focus { border-color: var(--ik-champ); }
+.ik-entrega__dir input { width: 100%; min-width: 0; padding: 8px 0; border: 0; border-bottom: 1px solid var(--ik-line-2); background: transparent; color: var(--rs-cream); font: 400 16px/1.3 var(--rs-sans); outline: none; }
+.ik-entrega__dir input::placeholder { color: rgba(248, 230, 210, 0.58); font-style: italic; }
+@media (max-width: 380px) { .ik-pagosel .ik-tab__n { font-size: 17px; } }

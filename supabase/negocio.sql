@@ -366,10 +366,11 @@ declare d jsonb := coalesce(c -> 'datos', '{}'::jsonb); num text;
 begin
   num := case when c ->> 'cliente' like '%@s.whatsapp.net' then '+' || split_part(c ->> 'cliente', '@', 1) else '' end;
   insert into public.pedidos (codigo, creado, origen, cliente_nombre, cliente_telefono, cliente_usuario, recibe,
-    ramo_id, ramo_nombre, color, precio, entrega, zona, direccion, delivery_cobrado, para_texto, tarjeta, metodo,
+    ramo_id, ramo_nombre, color, precio, entrega, zona, direccion, delivery_cobrado, para_fecha, para_texto, tarjeta, metodo,
     monto_bs, estado, nota)
   values (
-    c ->> 'codigo', coalesce((c ->> 'creado')::timestamptz, now()), c ->> 'canal',
+    c ->> 'codigo', coalesce((c ->> 'creado')::timestamptz, now()),
+    case when (d ->> 'web') = 'true' then 'web' else c ->> 'canal' end,
     left(coalesce(nullif(d ->> 'nombre', ''), c ->> 'usuario', ''), 80), num, left(coalesce(c ->> 'usuario', ''), 120),
     left(coalesce(d ->> 'recibe', ''), 150),
     d #>> '{ramo,id}', left(coalesce(d #>> '{ramo,nombre}', ''), 80), left(coalesce(d ->> 'color', ''), 80),
@@ -377,6 +378,7 @@ begin
     case when d ->> 'entrega' = 'delivery' then 'delivery' else 'pickup' end,
     left(coalesce(d ->> 'zona', ''), 80), left(coalesce(d ->> 'direccion', ''), 250),
     coalesce(nullif(d ->> 'delivery', '')::numeric, 0),
+    case when coalesce(d ->> 'fecha_iso', '') ~ '^\d{4}-\d{2}-\d{2}$' then (d ->> 'fecha_iso')::date end,
     left(coalesce(d ->> 'fecha', ''), 120), left(coalesce(d ->> 'tarjeta', ''), 300),
     case d ->> 'pago' when 'bolivares' then 'pago_movil' when 'zelle' then 'zelle' when 'binance' then 'binance' else '' end,
     nullif(c ->> 'total_bs', '')::numeric,

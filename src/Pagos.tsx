@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { CATEGORIAS, PAGOS, RAMOS as BASE, SERVICIOS, ZONAS, horarioTexto, precio, waLink, type MetodoPago } from './ikorart.config'
-import { aBs, fechaTasa, formatoBs, formatoTasa, useTasa } from './tasa'
-import { AVISO_ANTICIPACION, Flecha, abrirWhatsApp, fechaLarga, minimoISO } from './comun'
-import { Calculadora, ENTREGA_INICIAL, Entrega, Tarjeta, Total, extraEntrega, lineaTarjeta, lineasEntrega, type Entrega as TEntrega } from './pedido'
+import { useTasa } from './tasa'
+import { AVISO_ANTICIPACION, Flecha, abrirWhatsApp, minimoISO } from './comun'
+import { Calculadora, ENTREGA_INICIAL, Entrega, Tarjeta, Total, extraEntrega, mensajeComanda, type Entrega as TEntrega } from './pedido'
 import { Pagina, Portada, urlDe } from './sitio'
 import { ULTIMO_RAMO, useRamos } from './ramos'
 import { registrar } from './metricas'
@@ -60,25 +60,15 @@ function Pagos() {
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     const total = elegido ? elegido.precio + extraEntrega(entrega) : null
-    const lineas = [
-      'Hola Ikorart, quiero confirmar mi pedido.',
-      nombre && `Nombre: ${nombre.trim()}`,
-      `Arreglo: ${arreglo}${elegido ? ` (${precio(elegido.precio)})` : ''}`,
-      fecha && `Fecha de entrega: ${fechaLarga(fecha)}`,
-      ...lineasEntrega(entrega),
-      `Método de pago: ${actual.nombre} (${actual.moneda})`,
-      total != null && `Total: ${precio(total)}${entrega.cotizar ? ' + delivery por cotizar' : ''}`,
-      actual.id === 'bolivares' && total != null && tasa &&
-        `Monto en bolívares: ${formatoBs(aBs(total, tasa))} (tasa euro BCV del ${fechaTasa(tasa)}: ${formatoTasa(tasa)} por €)`,
-      lineaTarjeta(tarjeta),
-      referencia && `Referencia / comprobante: ${referencia.trim()}`,
-      'Adjunto la captura del pago.',
-    ].filter(Boolean) as string[]
+    const texto = mensajeComanda({
+      ramo: { nombre: arreglo, flores: elegido?.flores, precio: elegido ? elegido.precio : null },
+      entrega, fecha, tarjeta, nombre, pago: metodo, referencia, tasa,
+    })
     registrar('pedido', {
       desde: 'formulario', ramo: arreglo, total, metodo: actual.nombre, entrega: entrega.modo,
       zona: entrega.zona ?? (entrega.cotizar ? 'cotizar' : null), tarjeta: Boolean(tarjeta.trim()),
     })
-    abrirWhatsApp(lineas.join('\n'))
+    abrirWhatsApp(texto)
   }
 
   return (

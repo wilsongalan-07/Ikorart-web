@@ -311,6 +311,12 @@ async function confirmar(p) {
         codigo: r.comanda.codigo, canal, cliente: String(cliente), usuario: usuario || null, estado: 'nueva',
         datos: r.comanda.datos, total: r.comanda.total, total_bs: r.comanda.total_bs, resumen: r.comanda.resumen,
       }) })
+      // la comanda de la página web queda en el sistema como pedido «Web», con su día en la agenda
+      if (r.comanda.datos?.web) {
+        const cambio = { origen: 'web', ...(r.comanda.datos.fecha_iso ? { para_fecha: r.comanda.datos.fecha_iso } : {}) }
+        await db(`pedidos?codigo=eq.${encodeURIComponent(r.comanda.codigo)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(cambio) })
+          .catch((e) => log('pedido web:', e.message))
+      }
     } catch (e) { log('comanda:', e.message) }
   }
   if (r.pagoEnviado && r.estado?.ultima && tablasNuevas) {

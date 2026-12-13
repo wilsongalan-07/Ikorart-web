@@ -501,29 +501,37 @@ export function atender(o) {
     return deNuevo()
   }
 
+  // Después de registrar la comanda: datos para pagar (o, si falta cotizar el delivery, se espera al equipo)
+  function pagarYEsperar(c, total) {
+    if (c.cotizar || c.urgente) {
+      e.paso = 'humano'; e.humano = ahora.toISOString()
+      return `Antes de pagar, el equipo te confirma ${c.cotizar ? 'el costo del delivery' : 'si se puede para hoy'} y el monto final. Te escriben ${cuando} 🙋`
+    }
+    e.paso = 'espera_pago'
+    const p = d.pagos.find((x) => x.id === c.pago)
+    if (!p) {
+      return `Para apartarlo, paga *${usd(total)}*${enBs(total)} con la forma que prefieras:\n\n${d.pagos.map((x) => datosPago(x.id)).filter(Boolean).join('\n\n')}\n\nCuando pagues, envía aquí la *captura o el número de referencia* 📸 y el equipo lo verifica ${cuando === 'en unos minutos' ? 'enseguida' : cuando}.`
+    }
+    const monto = c.pago === 'bolivares'
+      ? (tasa ? `*Bs ${bs(total * tasa.valor)}* (${usd(total)} a la tasa BCV de hoy; el equipo confirma el monto exacto)` : `el equivalente de *${usd(total)}* en bolívares (el equipo te confirma el monto)`)
+      : c.pago === 'binance' ? `*${total} USDT*` : `*${usd(total)}*`
+    return `Para apartarlo, paga ${monto} por ${nombrePago(p)}:\n\n${datosPago(c.pago, false)}\n\nCuando pagues, envía aquí la *captura o el número de referencia* 📸 y el equipo lo verifica ${cuando === 'en unos minutos' ? 'enseguida' : cuando}.`
+  }
+
   function confirmar(c) {
     const { total } = totales(c)
     const resumen = lineasResumen(c).join('\n')
     r.comanda = { codigo, datos: c, total, total_bs: tasa ? Math.round(total * tasa.valor * 100) / 100 : null, resumen }
     r.aviso = `🛍️ *Nueva comanda #${codigo}*\n${resumen}`
-    e.comanda = null; e.paso = 'espera_pago'; e.ultima = codigo
+    e.comanda = null; e.ultima = codigo
     const quien = c.nombre && c.nombre !== 'la misma persona que pide' ? `, ${primerNombre(c.nombre) || c.nombre}` : ''
-    let t = `✅ ¡Pedido *#${codigo}* registrado${quien}! 🌸\n\n`
-    if (c.cotizar || c.urgente) {
-      t += `Antes de pagar, el equipo te confirma ${c.cotizar ? 'el costo del delivery' : 'si se puede para hoy'} y el monto final. Te escriben ${cuando} 🙋`
-      e.paso = 'humano'; e.humano = ahora.toISOString()
-    } else {
-      const p = d.pagos.find((x) => x.id === c.pago)
-      const monto = c.pago === 'bolivares'
-        ? (tasa ? `*Bs ${bs(total * tasa.valor)}* (${usd(total)} a la tasa BCV de hoy; el equipo confirma el monto exacto)` : `el equivalente de *${usd(total)}* en bolívares (el equipo te confirma el monto)`)
-        : c.pago === 'binance' ? `*${total} USDT*` : `*${usd(total)}*`
-      t += `Para apartarlo, paga ${monto}${p ? ` por ${nombrePago(p)}` : ''}:\n\n${datosPago(c.pago, false)}\n\nCuando pagues, envía aquí la *captura o el número de referencia* 📸 y el equipo lo verifica ${cuando === 'en unos minutos' ? 'enseguida' : cuando}.`
-    }
-    decir(t)
+    decir(`✅ ¡Pedido *#${codigo}* registrado${quien}! 🌸\n\n${pagarYEsperar(c, total)}`)
   }
 
   /* ---------- el pedido que arma la página web */
   // Lo registra como comanda con su número de orden y se lo pasa a una persona del equipo para confirmar.
+  // La web manda la comanda completa: se registra con su número de orden (queda «pendiente» en el sistema hasta
+  // que el equipo responda *pagado* o *cancelado* en el grupo) y el cliente recibe el resumen y los datos para pagar.
   function pedidoDeLaWeb(w) {
     const ramo = ramos.find((x) => normalizar(x.nombre) === normalizar(w.arreglo)) || null
     const precioRamo = ramo ? ramo.precio : w.precio || 0
@@ -531,29 +539,25 @@ export function atender(o) {
     const total = w.total || precioRamo + delivery
     const totalBs = w.montoBs || (tasa ? Math.round(total * tasa.valor * 100) / 100 : null)
     const c = {
-      web: true, nombre: w.nombre || o.nombre || '', color: w.color || '', fecha: w.fecha || 'por coordinar', tarjeta: w.tarjeta || '',
-      ramo: { id: ramo?.id || null, nombre: ramo?.nombre || w.arreglo, precio: precioRamo, categoria: ramo?.categoria || '', flores: ramo?.flores || '' },
-      entrega: w.entrega, zona: w.zona || '', direccion: w.direccion || '', delivery, cotizar: w.cotizar, pago: w.pago || '', referencia: w.referencia || '',
+      web: true, nombre: w.nombre || o.nombre || '', color: w.color || 'color a elección del florista', fecha: w.fecha || 'por coordinar',
+      tarjeta: w.tarjeta || '', urgente: false, fecha_iso: fechaISO(w.fecha),
+      ramo: { id: ramo?.id || null, nombre: ramo?.nombre || w.arreglo, precio: precioRamo, categoria: ramo?.categoria || '', flores: ramo?.flores || w.flores || '' },
+      entrega: w.entrega, zona: w.cotizar ? 'una dirección fuera de la lista' : w.zona || 'zona por confirmar', direccion: w.direccion || 'por confirmar',
+      recibe: w.recibe || 'por confirmar', delivery, cotizar: w.cotizar, pago: w.pago || '', referencia: w.referencia || '',
     }
-    const lineas = [
-      `${emojiCat(c.ramo.categoria)} ${c.ramo.nombre}${c.ramo.flores ? ` · ${c.ramo.flores}` : ''}${precioRamo ? ` — ${usd(precioRamo)}` : ''}`,
-      c.color ? `🎨 Color: ${c.color}` : '',
-      c.entrega === 'pickup' ? '🏠 Retiro en el estudio (pick-up)' : c.cotizar ? `🚚 Delivery a ${c.direccion || 'tu dirección'} — por cotizar` : `🚚 Delivery a ${c.zona} — ${usd(delivery)}`,
-      w.fecha ? `📅 ${w.fecha}` : '',
-      c.tarjeta ? `💌 Tarjeta: «${c.tarjeta}»` : '',
-      c.pago ? `💳 ${nombrePago(d.pagos.find((x) => x.id === c.pago) || { id: c.pago, nombre: c.pago })}` : '',
-      `💵 Total: *${usd(total)}*${c.cotizar ? ' + delivery' : ''}${totalBs ? ` (≈ Bs ${bs(totalBs)})` : ''}`,
-    ].filter(Boolean)
-    const resumen = lineas.join('\n').replace(/\*/g, '')
+    const lineas = lineasResumen(c)
+    if (!c.pago) lineas.splice(lineas.length - 1, 0, '💳 Forma de pago: por elegir')
+    if (c.referencia) lineas.splice(lineas.length - 1, 0, `🧾 Referencia: ${c.referencia}`)
+    const resumen = lineas.join('\n')
     r.comanda = { codigo, datos: c, total, total_bs: totalBs, resumen }
     e.comanda = null; e.ultima = codigo
-    if (c.referencia) r.pagoEnviado = true
     const quien = primerNombre(c.nombre)
-    const siguiente = c.referencia
-      ? `🧾 Recibí tu referencia *${c.referencia}*. Te paso con una persona del equipo para verificar el pago y confirmar tu pedido 🙋 Te escriben ${cuando}.`
-      : `Te paso con una persona del equipo para confirmar la disponibilidad y la forma de pago 🙋 Te escriben ${cuando}.`
-    pasarAPersona(`Pedido web #${codigo}: ${resumen.replace(/\n/g, ' · ')}`,
-      `✅ ¡Recibí tu pedido${quien ? `, ${quien}` : ''}! 🌸\nTu número de orden es *#${codigo}*\n\n${lineas.join('\n')}\n\n${siguiente}`)
+    let siguiente
+    if (c.referencia) {
+      r.pagoEnviado = true; e.paso = 'espera_pago'
+      siguiente = `🧾 Recibí tu referencia *${c.referencia}*. El equipo verifica el pago y te confirma ${cuando} 🙋`
+    } else siguiente = pagarYEsperar(c, total)
+    decir(`✅ ¡Recibí tu pedido${quien ? `, ${quien}` : ''}! 🌸\nTu número de orden es *#${codigo}*\n\n${resumen.replace(/💵 Total: ([^\n]+)/, '💵 *Total: $1*')}\n\n${siguiente}`)
   }
 
   /* ---------- el orden de las cosas */
@@ -741,8 +745,59 @@ export async function consultarTasa(fuentes = FUENTES_TASA, buscar = fetch) {
 // La web arma dos mensajes: «Hola Ikorart, quiero confirmar mi pedido.» (pagos) y «Hola Ikorart, quiero pedir el ramo
 // *X* ($20).» (ficha del catálogo). Se leen sus líneas; si no es uno de esos, null.
 const numDe = (t) => { const x = String(t || '').replace(/\./g, '').replace(',', '.'); const v = Number(x); return Number.isFinite(v) ? v : null }
+// «domingo, 20 de diciembre de 2026» (o «20/12/2026», o «2026-12-20») → '2026-12-20'; si no se entiende, ''
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+export function fechaISO(t) {
+  const n = normalizar(t || '')
+  let a, m, dd
+  let x = n.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (x) [, a, m, dd] = x
+  else if ((x = n.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/))) [, dd, m, a] = x
+  else if ((x = n.match(/(\d{1,2}) de ([a-z]+)(?: de(?:l)? (\d{4}))?/)) && MESES.includes(x[2])) {
+    dd = x[1]; m = MESES.indexOf(x[2]) + 1; a = x[3] || new Date().getFullYear()
+  } else return ''
+  const iso = `${a}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`
+  return Number.isNaN(new Date(`${iso}T12:00:00Z`).getTime()) ? '' : iso
+}
+
+const ETIQUETA = (nombre) => new RegExp(`^[^A-Za-zÁÉÍÓÚÑáéíóúñ]*\\*?${nombre}:\\*?\\s*(.+)$`, 'i')
+// Formato actual de la web (src/pedido.tsx, mensajeComanda): una línea por dato, «💐 *Ramo:* Granate · 6 rosas · $20»
+function ordenWeb(t) {
+  const lineas = t.split('\n').map((l) => l.trim())
+  const dato = (nombre) => { const re = ETIQUETA(nombre); for (const l of lineas) { const m = l.match(re); if (m) return m[1].trim() } return '' }
+  const sinDato = (v) => (/^(por confirmar|por coordinar|por elegir|sin tarjeta|a elecci[oó]n del florista)$/i.test(v) ? '' : v)
+  const partes = dato('Ramo').split(' · ').map((x) => x.trim()).filter(Boolean)
+  if (!partes.length) return null
+  const w = { entrega: 'pickup', cotizar: false }
+  const precioRamo = partes.find((x) => /^\$\s?[\d.,]+$/.test(x))
+  w.arreglo = partes[0]
+  w.flores = partes.length > 2 || (partes.length === 2 && !precioRamo) ? partes[1] : ''
+  w.precio = precioRamo ? numDe(precioRamo.replace('$', '')) : null
+  w.color = sinDato(dato('Color'))
+  const ent = dato('Entrega')
+  const zona = ent.match(/^Delivery a (.+?) · \$\s?([\d.,]+)/i)
+  if (/^delivery/i.test(ent)) {
+    w.entrega = 'delivery'
+    if (/fuera de la lista|por cotizar/i.test(ent)) w.cotizar = true
+    else if (zona) { w.zona = zona[1].trim(); w.delivery = numDe(zona[2]) }
+  }
+  w.direccion = sinDato(dato('Direcci[oó]n'))
+  w.recibe = sinDato(dato('Recibe'))
+  w.fecha = sinDato(dato('Fecha'))
+  w.tarjeta = sinDato(dato('Tarjeta')).replace(/^[«“"]|[»”"]$/g, '')
+  w.nombre = sinDato(dato('A nombre de'))
+  const pago = normalizar(dato('Pago'))
+  w.pago = /bolivar|pago movil/.test(pago) ? 'bolivares' : /zelle/.test(pago) ? 'zelle' : /binance|usdt/.test(pago) ? 'binance' : ''
+  w.referencia = dato('Referencia')
+  const tot = lineas.find((l) => /\*?Total:/i.test(l)) || ''
+  w.total = numDe(tot.match(/Total:\s*\$\s?([\d.,]+)/i)?.[1])
+  w.montoBs = numDe(tot.match(/≈\s*(?:Bs\.?\s*)?([\d.,]+)/i)?.[1])
+  return w
+}
+
 export function pedidoWeb(texto) {
   const t = String(texto || '').replace(/\r/g, '')
+  if (/NUEVA ORDEN WEB/i.test(t.split('\n').slice(0, 3).join(' '))) return ordenWeb(t)
   const n = normalizar(t)
   if (!/^hola ikorart,? quiero (confirmar mi pedido|pedir el ramo)/.test(n)) return null
   const linea = (re) => { for (const l of t.split('\n')) { const m = l.trim().match(re); if (m) return m } return null }
