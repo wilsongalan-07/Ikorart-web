@@ -392,8 +392,9 @@ systemctl enable --now nginx >/dev/null
 systemctl reload nginx
 
 # certificado: solo si ikorart.com y www ya apuntan a esta IP (si no, Let's Encrypt fallaría)
-mi_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}')"
-ip_de() { getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}'; }
+mi_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' || true)"
+# sin registro DNS, getent falla: no debe parar el script (se pregunta de nuevo en la siguiente ejecución)
+ip_de() { getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}' || true; }
 if [ ! -f "$cert" ]; then
   a="$(ip_de "$DOMINIO")"; w="$(ip_de "www.$DOMINIO")"
   if [ -n "$mi_ip" ] && [ "$a" = "$mi_ip" ] && [ "$w" = "$mi_ip" ]; then
