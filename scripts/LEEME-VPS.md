@@ -232,9 +232,11 @@ Cómo evita parecer un robot:
   inicia conversaciones ni envía nada masivo.
 - Espera a que el cliente termine de escribir (2 a 4 s en WhatsApp), junta sus mensajes y responde una
   vez (unos 5 a 9 s en total en WhatsApp): marca como leído, espera unos segundos, aparece «escribiendo…» un rato acorde al largo y envía.
-- Deja al menos 8 s (WhatsApp) o 25 s (Instagram) entre respuestas, con un máximo de 60 y 25 por hora.
-- Instagram se revisa cada 2 a 5 minutos (al azar), solo chats sin leer y solicitudes de mensaje; mientras
-  hay una conversación en curso (un pedido), cada 40 a 75 s durante 10 minutos.
+- Deja al menos 8 s entre respuestas, con un máximo de 60 (WhatsApp) y 40 (Instagram) por hora.
+- Instagram se revisa cada 15 a 22 s (al azar), solo chats sin leer y solicitudes de mensaje, para responder
+  en unos 20 s; mientras hay una conversación en curso (un pedido), cada 10 a 15 s. Si Instagram pide ir más
+  despacio, el conector hace una pausa de 45 a 90 min solo. Para volver a ir despacio, en /etc/ikorart/bot.env:
+  IG_REVISAR_MIN_S=120 e IG_REVISAR_MAX_S=300.
 - No contesta mensajes viejos (de antes del horario) ni más de 60 veces al mismo cliente en 12 horas.
 - Si alguien del equipo escribe en un chat desde el teléfono, el bot se calla ahí 12 horas.
 - Si Instagram pide verificación o que vaya más despacio, se detiene solo y lo avisa en el panel.

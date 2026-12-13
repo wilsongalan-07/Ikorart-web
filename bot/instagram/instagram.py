@@ -6,11 +6,12 @@ guarda, solo la sesión) y revisa los mensajes directos. No usa la API de Meta: 
 (librería instagrapi) y Instagram puede pedir verificaciones o limitar cuentas que actúen como robots, así
 que este conector va muy despacio a propósito:
   · Solo trabaja dentro del horario del panel. Fuera de él no hace NINGUNA petición a Instagram.
-  · Revisa la bandeja cada 2 a 5 minutos (al azar), solo los chats sin leer y las solicitudes de mensaje;
-    con una conversación en curso (un pedido paso a paso), cada 40-75 s durante 10 minutos.
+  · Revisa la bandeja cada 15 a 22 s (al azar), solo los chats sin leer y las solicitudes de mensaje,
+    para responder en unos 20 s; con una conversación en curso (un pedido paso a paso), cada 10-15 s.
+    Si Instagram pide ir más despacio, hace una pausa larga sola.
   · Solo responde a quien le escribe, en chats de una persona (nunca grupos) y nunca inicia conversaciones.
   · Antes de responder marca como visto, espera y «escribe» un rato acorde al largo del mensaje; deja al
-    menos 25 s entre respuestas y como máximo 25 por hora en total.
+    menos 8 s entre respuestas y como máximo 40 por hora en total.
   · Si alguien del equipo escribió en ese chat en las últimas 12 horas, no se mete.
   · Si Instagram pide verificación o pide esperar, se detiene solo y lo avisa en el panel.
 
@@ -36,13 +37,12 @@ C = {
     "sesion": E.get("IG_SESION", "/var/lib/ikorart-bot/instagram.json"),
     "estado": E.get("IG_ESTADO", "/var/lib/ikorart-bot/instagram-estado.json"),
     "proxy": E.get("IG_PROXY", ""),  # opcional: proxy residencial o móvil (http://usuario:clave@host:puerto)
-    "revisar": (float(E.get("IG_REVISAR_MIN_S", "120")), float(E.get("IG_REVISAR_MAX_S", "300"))),
-    # con una conversación en curso (respondió hace menos de 10 min) revisa más seguido, para que un pedido
-    # paso a paso no tarde una hora
-    "revisar_activo": (float(E.get("IG_ACTIVO_MIN_S", "40")), float(E.get("IG_ACTIVO_MAX_S", "75"))),
-    "silencio": float(E.get("IG_SILENCIO_S", "15")),  # el último mensaje del cliente debe tener esta edad
-    "separacion": float(E.get("IG_SEPARACION_S", "25")),
-    "max_hora": int(E.get("IG_MAX_HORA", "25")),
+    "revisar": (float(E.get("IG_REVISAR_MIN_S", "15")), float(E.get("IG_REVISAR_MAX_S", "22"))),
+    # con una conversación en curso (respondió hace menos de 10 min) revisa aún más seguido
+    "revisar_activo": (float(E.get("IG_ACTIVO_MIN_S", "10")), float(E.get("IG_ACTIVO_MAX_S", "15"))),
+    "silencio": float(E.get("IG_SILENCIO_S", "4")),  # el último mensaje del cliente debe tener esta edad
+    "separacion": float(E.get("IG_SEPARACION_S", "8")),
+    "max_hora": int(E.get("IG_MAX_HORA", "40")),
     "edad_max": float(E.get("IG_EDAD_MAX_MIN", "60")) * 60,
     "pausa_humano": float(E.get("PAUSA_HUMANO_H", "12")) * 3600,
 }
@@ -130,12 +130,12 @@ class Conector:
     def revisar(self):
         propio = str(self.cl.user_id)
         hilos = list(self.cl.direct_threads(amount=10, selected_filter="unread", thread_message_limit=10))
-        dormir(random.uniform(2, 5))
+        dormir(random.uniform(0.5, 1.5))
         # solicitudes de mensaje (clientes que no siguen la cuenta): se aceptan solo si traen texto
         for t in self.cl.direct_pending_inbox(amount=5):
             if t.is_group or not any(texto_de(m) and not es_propio(m, propio) for m in t.messages):
                 continue
-            dormir(random.uniform(3, 8))
+            dormir(random.uniform(1, 2))
             self.cl.direct_pending_approve(int(t.id))
             log(f"solicitud de mensaje aceptada ({t.users[0].username if t.users else t.id})")
             hilos.append(t)
@@ -190,7 +190,7 @@ class Conector:
         espera = self.ultimo_envio + random.uniform(C["separacion"], C["separacion"] * 1.6) - time.time()
         dormir(espera)
         self.cl.direct_send_seen(int(t.id))
-        dormir(random.uniform(3, 8) + min(15, max(4, len(texto) * 0.06)))
+        dormir(random.uniform(1, 2) + min(5, max(2, len(texto) * 0.02)))
         enviado = self.cl.direct_send(texto, thread_ids=[int(t.id)])
         mid = str(getattr(enviado, "id", "") or "")
         if mid:
@@ -210,7 +210,7 @@ def nuevo_cliente():
     from instagrapi import Client
 
     cl = Client()
-    cl.delay_range = [2, 6]  # pausa al azar entre peticiones, como una persona
+    cl.delay_range = [1, 2]  # pausa al azar entre peticiones, como una persona
     cl.set_locale("es_VE")
     cl.set_country("VE")
     cl.set_country_code(58)
