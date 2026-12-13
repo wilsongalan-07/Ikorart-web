@@ -554,6 +554,83 @@ select v.ramo, v.grupo, v.ins, v.n from (values
 ) as v(ramo, grupo, ins, n)
 where not exists (select 1 from public.recetas r where r.ramo_id = v.ramo and r.grupo = v.grupo);
 
+-- Recetas completas de los 15 ramos según la hoja de costos (Ikorart.numbers → «Precio costo»): la flor
+-- principal (del color del pedido), el follaje, el papel coreano, el lazo y la gypsophila. Se aplica UNA vez
+-- (después se cambian en Panel → Costos → Ramos) y reemplaza las recetas viejas que solo tenían la flor.
+-- Trilogía Dorada, Vendimia y Lis Imperial no están en la hoja: se armaron como sus parecidos (Trío rose,
+-- 12 roses + 3 girasoles, Lirio mix). Gran Júbilo usa los acompañantes de «Gerbera com» con las 10 gerberas del catálogo.
+do $recetas$
+begin
+  if not exists (select 1 from public.negocio_ajustes where clave = 'recetas_hoja')
+     and exists (select 1 from public.insumos where codigo = 'LAZO')
+     and exists (select 1 from public.insumos where codigo = 'GYPS') then
+    delete from public.recetas where ramo_id in ('terciopelo', 'dicha', 'sol-de-oro', 'brindis', 'granate', 'trilogia-dorada', 'flor-de-lis', 'marquesa', 'aurea', 'jubilo', 'vendimia', 'duquesa', 'gran-jubilo', 'lis-imperial', 'majestad');
+    insert into public.recetas (ramo_id, grupo, insumo, cantidad) values
+      ('terciopelo', 'Rosa', null, 1),
+      ('terciopelo', 'Follaje', 'RUS-VER', 2),
+      ('terciopelo', 'Papel', 'PAP-COR', 1),
+      ('terciopelo', 'Lazo', 'LAZO', 1),
+      ('dicha', 'Gerbera', null, 1),
+      ('dicha', 'Follaje', 'RUS-VER', 2),
+      ('dicha', 'Papel', 'PAP-COR', 1),
+      ('dicha', 'Lazo', 'LAZO', 1),
+      ('sol-de-oro', 'Girasol', null, 1),
+      ('sol-de-oro', 'Follaje', 'RUS-VER', 3),
+      ('sol-de-oro', 'Papel', 'PAP-COR', 1),
+      ('sol-de-oro', 'Lazo', 'LAZO', 1),
+      ('brindis', 'Rosa', null, 3),
+      ('brindis', 'Follaje', 'RUS-VER', 5),
+      ('brindis', 'Papel', 'PAP-COR', 1.5),
+      ('brindis', 'Lazo', 'LAZO', 1),
+      ('granate', 'Rosa', null, 6),
+      ('granate', 'Follaje', 'RUS-VER', 9),
+      ('granate', 'Papel', 'PAP-COR', 2),
+      ('granate', 'Lazo', 'LAZO', 1),
+      ('trilogia-dorada', 'Girasol', null, 3),
+      ('trilogia-dorada', 'Follaje', 'RUS-VER', 5),
+      ('trilogia-dorada', 'Papel', 'PAP-COR', 1.5),
+      ('trilogia-dorada', 'Lazo', 'LAZO', 1),
+      ('flor-de-lis', 'Lirio', null, 1),
+      ('flor-de-lis', 'Follaje', 'RUS-VER', 4),
+      ('flor-de-lis', 'Papel', 'PAP-COR', 1),
+      ('flor-de-lis', 'Lazo', 'LAZO', 1),
+      ('marquesa', 'Rosa', null, 12),
+      ('marquesa', 'Follaje', 'RUS-VER', 15),
+      ('marquesa', 'Papel', 'PAP-COR', 5),
+      ('marquesa', 'Lazo', 'LAZO', 1),
+      ('aurea', 'Girasol', null, 5),
+      ('aurea', 'Follaje', 'RUS-VER', 12),
+      ('aurea', 'Papel', 'PAP-COR', 5),
+      ('aurea', 'Lazo', 'LAZO', 1),
+      ('jubilo', 'Gerbera', null, 5),
+      ('jubilo', 'Gypsophila', 'GYPS', 3),
+      ('jubilo', 'Papel', 'PAP-COR', 5),
+      ('jubilo', 'Lazo', 'LAZO', 1),
+      ('vendimia', 'Rosa', null, 12),
+      ('vendimia', 'Girasol', null, 3),
+      ('vendimia', 'Follaje', 'RUS-VER', 15),
+      ('vendimia', 'Papel', 'PAP-COR', 5),
+      ('vendimia', 'Lazo', 'LAZO', 1),
+      ('duquesa', 'Rosa', null, 24),
+      ('duquesa', 'Follaje', 'RUS-VER', 15),
+      ('duquesa', 'Papel', 'PAP-COR', 5),
+      ('duquesa', 'Lazo', 'LAZO', 1),
+      ('gran-jubilo', 'Gerbera', null, 10),
+      ('gran-jubilo', 'Gypsophila', 'GYPS', 6),
+      ('gran-jubilo', 'Papel', 'PAP-COR', 8),
+      ('gran-jubilo', 'Lazo', 'LAZO', 2),
+      ('lis-imperial', 'Lirio', null, 4),
+      ('lis-imperial', 'Follaje', 'RUS-VER', 12),
+      ('lis-imperial', 'Papel', 'PAP-COR', 4),
+      ('lis-imperial', 'Lazo', 'LAZO', 1),
+      ('majestad', 'Rosa', null, 50),
+      ('majestad', 'Follaje', 'RUS-VER', 30),
+      ('majestad', 'Papel', 'PAP-COR', 7),
+      ('majestad', 'Lazo', 'LAZO', 1);
+    insert into public.negocio_ajustes (clave, valor) values ('recetas_hoja', '1');
+  end if;
+end $recetas$;
+
 -- ============================================================ seguridad
 -- Todo es privado: solo el administrador (panel) y el servidor (copia en Drive). La portada solo lee
 -- jardin_estado() y las palabras de la flor actual.
