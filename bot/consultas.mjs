@@ -39,7 +39,7 @@ const PERIODOS = [
 ]
 
 // «cotízame un ramo de 24 rosas…», «cotiza el granate», «¿cuánto cuesta hacer 12 rosas con 5 papeles?»
-const PIDE_COTIZAR = /\b(cotiz\w*|presupuest\w*|cuanto (me )?(cuesta|costaria|sale|saldria) (hacer|armar|montar)|costo de (hacer|armar)|cuanto (nos )?cuesta el ramo|costo del? (ramo|granate|\w+ ramo))\b/
+const PIDE_COTIZAR = /\b([cv]otiz\w*|presupuest\w*|cuanto (me )?(cuesta|costaria|sale|saldria) (hacer|armar|montar)|costo de (hacer|armar)|cuanto (nos )?cuesta el ramo|costo del? (ramo|granate|\w+ ramo))\b/
 
 export function entender(texto, { ramos = [] } = {}) {
   if (/^\s*\?+\s*$/.test(String(texto))) return { tipo: 'ayuda', periodo: null, texto: '?' }
@@ -672,7 +672,7 @@ const iguales = (a, b) => a === b || sinGenero(a) === sinGenero(b)   // rojo ≈
 
 /** El material que nombra un trozo de texto: el de nombre más completo; si solo dice el grupo, el principal. */
 function materialEn(trozo, insumos) {
-  const ps = palabras(trozo).filter((w) => !RELLENO.has(w) && !/^paquete$/.test(w))
+  const ps = palabras(trozo).filter((w) => !RELLENO.has(w) && !/^(paquete|paq|pqt)$/.test(w))
   if (!ps.length) return null
   let mejor = null
   for (const i of insumos) {
@@ -716,10 +716,10 @@ export function leerCotizacion(texto, insumos, ramosCat = [], recetas = []) {
     if (!n || !trozo || /^(\$|usd|dolares?|bs|%|dias?)\b/.test(trozo)) continue
     const i = materialEn(trozo, insumos)
     if (!i) {
-      if (palabras(trozo).some((w) => !RELLENO.has(w) && !/^(paquete|ramo)$/.test(w))) noEntendi.push(`${ent(n)} ${trozo}`)
+      if (palabras(trozo).some((w) => !RELLENO.has(w) && !/^(paquete|paq|pqt|ramo)$/.test(w))) noEntendi.push(`${ent(n)} ${trozo}`)
       continue
     }
-    const porPaquete = /\bpaquetes?\b/.test(trozo) ? Number(i.por_paquete || 1) : 1
+    const porPaquete = /\b(paquetes?|paqs?|pqts?)\b/.test(trozo) ? Number(i.por_paquete || 1) : 1
     sumar(i, n * porPaquete, 'extra')
   }
   return { lineas, venta, base, noEntendi }
