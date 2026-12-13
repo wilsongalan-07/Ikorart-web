@@ -151,6 +151,56 @@ drive_quitar() {
   dice "Desconectada. La Hoja sigue en tu Drive con la última copia."
 }
 
+# Cuenta de florista (pedidos.DOMINIO): crea el usuario en Supabase y lo marca como florista.
+# La contraseña se escribe aquí, no se muestra ni se guarda en ningún archivo ni en el registro.
+florista_cuenta() {
+  paso "Cuenta de florista"
+  local email nombre clave clave2 key pw tmp id
+  read -rp "   Correo del florista: " email
+  [[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { echo "   El correo no es válido." >&2; exit 1; }
+  read -rp "   Nombre que sale en los ramos [Wilson]: " nombre
+  nombre="${nombre:-Wilson}"
+  [[ "$nombre" =~ ^[A-Za-zÁÉÍÓÚáéíóúÑñ][A-Za-zÁÉÍÓÚáéíóúÑñ\ ]{1,58}$ ]] || { echo "   El nombre solo puede tener letras y espacios." >&2; exit 1; }
+  read -rsp "   Contraseña (no se muestra, mínimo 8): " clave; echo
+  read -rsp "   Repite la contraseña: " clave2; echo
+  [ "$clave" = "$clave2" ] || { echo "   Las contraseñas no coinciden. No se cambió nada." >&2; exit 1; }
+  [ "${#clave}" -ge 8 ] || { echo "   La contraseña tiene que tener al menos 8 caracteres." >&2; exit 1; }
+  key="$(env_lee SERVICE_ROLE_KEY "$SUPA/.env")"
+  pw="$(env_lee POSTGRES_PASSWORD "$SUPA/.env")"
+  [ -n "$key" ] && [ -n "$pw" ] || { echo "   No encuentro la base de datos en $SUPA." >&2; exit 1; }
+  tmp="$(mktemp -d)"; chmod 700 "$tmp"
+  trap 'rm -rf "$tmp"' RETURN
+  # la clave de servicio va en un archivo temporal que solo puede leer root
+  printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$key" "$key" > "$tmp/cab"
+  chmod 600 "$tmp/cab"
+  CORREO="$email" CLAVE="$clave" python3 -c 'import json,os; print(json.dumps({"email": os.environ["CORREO"], "password": os.environ["CLAVE"], "email_confirm": True}))' > "$tmp/nuevo.json"
+  chmod 600 "$tmp/nuevo.json"
+  local url="https://ikorart.com/auth/v1/admin/users"
+  local codigo
+  codigo="$(curl -s -o "$tmp/resp.json" -w '%{http_code}' -K "$tmp/cab" -X POST "$url" --data-binary @"$tmp/nuevo.json")"
+  if [ "$codigo" = "422" ] || [ "$codigo" = "400" ]; then
+    # ya existe: se cambia su contraseña
+    id="$(docker exec -i -e PGPASSWORD="$pw" supabase-db psql -X -A -t -h localhost -U postgres -v correo="$email" 2>/dev/null <<'SQL' | tr -d ' \r\n'
+select id from auth.users where email = :'correo';
+SQL
+)"
+    [ -n "$id" ] || { echo "   Supabase no creó la cuenta (código $codigo). Revisa el correo." >&2; exit 1; }
+    codigo="$(curl -s -o "$tmp/resp.json" -w '%{http_code}' -K "$tmp/cab" -X PUT "$url/$id" --data-binary @"$tmp/nuevo.json")"
+  fi
+  case "$codigo" in
+    200|201) dice "Cuenta lista en Supabase." ;;
+    *) echo "   Supabase respondió $codigo. No se marcó como florista." >&2; exit 1 ;;
+  esac
+  unset clave clave2
+  docker exec -i -e PGPASSWORD="$pw" supabase-db psql -X -q -v ON_ERROR_STOP=1 -h localhost -U postgres -v correo="$email" -v nombre="$nombre" <<'SQL'
+insert into public.floristas (id, nombre)
+select id, :'nombre' from auth.users where email = :'correo'
+on conflict (id) do update set nombre = excluded.nombre;
+SQL
+  dice "Listo: $nombre ($email) ya puede entrar a pedidos.ikorart.com. La contraseña no se mostró ni se guardó."
+  dice "Para que el dominio funcione: DNS «pedidos» y luego bash $0 y bash /opt/ikorart/scripts/setup.sh"
+}
+
 estado() {
   printf '== %-22s %s\n' "copia (cada 2 min)" "$(systemctl is-active ikorart-drive.timer || true)"
   [ -n "$(env_lee DRIVE_URL "$ENV")" ] && dice "Hoja conectada." || dice "Hoja sin conectar (bash $0 drive)."
@@ -169,6 +219,7 @@ case "$orden" in
   drive)         drive ;;
   drive-ahora)   drive_ahora ;;
   drive-quitar)  drive_quitar ;;
+  florista)      florista_cuenta ;;
   estado)        estado ;;
   *) echo "Orden desconocida: $orden. Las opciones están al principio de $0" >&2; exit 2 ;;
 esac
