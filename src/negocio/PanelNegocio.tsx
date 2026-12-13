@@ -12,12 +12,13 @@ import { Clientes } from './Clientes'
 import { Inventario } from './Inventario'
 import { Costos } from './Costos'
 import { Finanzas } from './Finanzas'
+import { Capital } from './Capital'
 import './negocio.css'
 
 const SECCIONES = [
   ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['inventario', 'Inventario'], ['finanzas', 'Finanzas'],
 ] as const
-type Seccion = (typeof SECCIONES)[number][0] | 'costos'
+type Seccion = (typeof SECCIONES)[number][0] | 'costos' | 'capital'
 
 export type Comun = {
   pedir: Pedir
@@ -26,7 +27,7 @@ export type Comun = {
   avisar: (t: string) => void
 }
 
-/** `fija`: muestra solo esa sección, sin la barra (Costos tiene su propia pestaña arriba en el panel). */
+/** `fija`: muestra solo esa sección, sin la barra (Costos y Capital tienen su propia pestaña arriba en el panel). */
 export function PanelNegocio({ pedir, fija }: { pedir: Pedir; fija?: Seccion }) {
   const [elegida, setSec] = useState<Seccion>(() => {
     const s = location.hash.split('/')[1]
@@ -80,6 +81,7 @@ export function PanelNegocio({ pedir, fija }: { pedir: Pedir; fija?: Seccion }) 
           {sec === 'clientes' && <Clientes pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
           {sec === 'inventario' && <Inventario pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
           {sec === 'costos' && <Costos pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
+          {sec === 'capital' && <Capital pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
           {sec === 'finanzas' && <Finanzas pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
         </div>
       )}

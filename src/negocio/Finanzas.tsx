@@ -7,8 +7,8 @@ import { useTasa } from '../tasa'
 import { Barras, Cifra, LineaDias } from '../panel-graficas'
 import type { Comun } from './PanelNegocio'
 import {
-  CATEGORIAS_GASTO, COBRADO, METODOS, borrar, bs, descargarCSV, diaDe, esBs, fechaLarga, guardar, hoy, lunesDe, nombreMetodo,
-  pct, sumarDias, usd, usd0, type Cuenta, type Gasto, type Pedido,
+  CATEGORIAS_GASTO, COBRADO, CUENTAS_GASTO, borrar, bs, descargarCSV, diaDe, esBs, fechaLarga, guardar, hoy, lunesDe, nombreCuenta,
+  nombreMetodo, pct, sumarDias, usd, usd0, type Aporte, type CodigoCuenta, type Cuenta, type Gasto, type Pedido,
 } from './datos'
 
 const PERIODOS = [['semana', 'Esta semana'], ['semana-1', 'Semana pasada'], ['mes', 'Este mes'], ['mes-1', 'Mes pasado'], ['anio', 'Este año'], ['rango', 'Elegir fechas']] as const
@@ -46,13 +46,14 @@ const resultado = (ingresos: number, ganancia: number) => {
 }
 
 export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
-  const { pedidos, gastos, cuentas, movimientos } = datos
+  const { pedidos, gastos, cuentas, movimientos, aportes } = datos
   const [periodo, setPeriodo] = useState<Periodo>('mes')
   const [desde, setDesde] = useState(() => `${hoy().slice(0, 7)}-01`)
   const [hasta, setHasta] = useState(hoy)
   const [d, h] = rango(periodo, desde, hasta)
   const b = useMemo(() => balance(pedidos, gastos, d, h), [pedidos, gastos, d, h])
   const res = resultado(b.ingresos, b.ganancia)
+  const conCapital = b.gastos.filter((g) => g.cuenta === 'capital').reduce((a, g) => a + g.monto, 0)
   const { tasa } = useTasa()
 
   const flores = useMemo(() => movimientos.filter((m) => (m.motivo === 'venta' || m.motivo === 'devolucion') && diaDe(m.fecha) >= d && diaDe(m.fecha) <= h)
@@ -96,7 +97,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
   const csv = () => descargarCSV(`finanzas-${d}-a-${h}`, [['fecha', 'Fecha'], ['tipo', 'Tipo'], ['detalle', 'Detalle'], ['cuenta', 'Cuenta'], ['monto', 'Monto $'], ['monto_bs', 'Monto Bs']], [
     ...b.ventas.map((p) => ({ fecha: fechaLarga(diaDe(p.pagado_el!)), tipo: 'Venta', detalle: `#${p.codigo} ${p.ramo_nombre || p.extras} · ${p.cliente_nombre}`, cuenta: nombreMetodo(p.metodo), monto: p.total.toFixed(2), monto_bs: p.monto_bs ?? '' })),
     ...b.ventas.filter((p) => p.delivery_pagado).map((p) => ({ fecha: fechaLarga(diaDe(p.pagado_el!)), tipo: 'Gasto', detalle: `Motorizado #${p.codigo}`, cuenta: '', monto: (-p.delivery_pagado).toFixed(2), monto_bs: '' })),
-    ...b.gastos.map((g) => ({ fecha: fechaLarga(g.fecha), tipo: 'Gasto', detalle: `${g.categoria}: ${g.descripcion}`, cuenta: nombreMetodo(g.cuenta as Pedido['metodo']), monto: (-g.monto).toFixed(2), monto_bs: g.monto_bs ?? '' })),
+    ...b.gastos.map((g) => ({ fecha: fechaLarga(g.fecha), tipo: 'Gasto', detalle: `${g.categoria}: ${g.descripcion}`, cuenta: nombreCuenta(g.cuenta), monto: (-g.monto).toFixed(2), monto_bs: g.monto_bs ?? '' })),
   ])
 
   return (
@@ -120,7 +121,10 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
 
       <section className="pn-cifras ng-cifras4" aria-label="Resultado del periodo">
         <Cifra k="Vendido" v={usd(b.ingresos)} nota={`${b.ventas.length} ${b.ventas.length === 1 ? 'pedido cobrado' : 'pedidos cobrados'}`} />
-        <Cifra k="Gastado" v={usd(b.egresos)} nota={b.motorizados ? `incluye ${usd(b.motorizados)} de motorizados` : `${b.gastos.length} gastos`} />
+        <Cifra k="Gastado" v={usd(b.egresos)} nota={[
+          b.motorizados ? `incluye ${usd(b.motorizados)} de motorizados` : `${b.gastos.length} gastos`,
+          conCapital ? `${usd(conCapital)} pagados con capital` : '',
+        ].filter(Boolean).join(' · ')} />
         <Cifra k="Ganancia" v={<span className={b.ganancia < 0 ? 'ng-malo' : ''}>{usd(b.ganancia)}</span>} nota={<span className={`ng-res ${res.c}`}>{res.t}</span>} />
         <Cifra k="Margen" v={b.ingresos ? pct(b.margen) : '—'} nota={flores ? `Flores usadas: ${usd(flores)} a costo` : 'de cada dólar vendido'} />
       </section>
@@ -145,7 +149,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
             <div className="ng-dl__total"><dt>Queda del delivery</dt><dd>{usd(porEntrega.cobrado - porEntrega.pagado)}</dd></div>
           </dl>
         </section>
-        <Cuentas cuentas={cuentas} pedidos={pedidos} gastos={gastos} tasa={tasa?.valor ?? null} pedir={pedir} listo={async (t) => { await recargar(); avisar(t) }} />
+        <Cuentas cuentas={cuentas} pedidos={pedidos} gastos={gastos} aportes={aportes} tasa={tasa?.valor ?? null} pedir={pedir} listo={async (t) => { await recargar(); avisar(t) }} />
       </div>
 
       <NuevoGasto pedir={pedir} tasa={tasa?.valor ?? null} listo={async (t) => { await recargar(); avisar(t) }} />
@@ -162,7 +166,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
                     <td className="ng-mono">{fechaLarga(g.fecha)}</td>
                     <td>{g.categoria}</td>
                     <td>{g.descripcion}{g.proveedor && <span className="ng-sub">{g.proveedor}</span>}</td>
-                    <td>{nombreMetodo(g.cuenta as Pedido['metodo'])}</td>
+                    <td>{nombreCuenta(g.cuenta)}</td>
                     <td className="ng-num ng-mono">{usd(g.monto)}{g.monto_bs ? <span className="ng-sub">{bs(g.monto_bs)}</span> : null}</td>
                     <td><BorrarGasto g={g} pedir={pedir} listo={async () => { await recargar(); avisar('Gasto borrado') }} /></td>
                   </tr>
@@ -216,18 +220,21 @@ function BorrarGasto({ g, pedir, listo }: { g: Gasto; pedir: Comun['pedir']; lis
 }
 
 /* ------------------------------------------------------------------ cuentas */
-function Cuentas({ cuentas, pedidos, gastos, tasa, pedir, listo }: { cuentas: Cuenta[]; pedidos: Pedido[]; gastos: Gasto[]; tasa: number | null; pedir: Comun['pedir']; listo: (t: string) => Promise<void> }) {
+function Cuentas({ cuentas, pedidos, gastos, aportes, tasa, pedir, listo }: { cuentas: Cuenta[]; pedidos: Pedido[]; gastos: Gasto[]; aportes: Aporte[]; tasa: number | null; pedir: Comun['pedir']; listo: (t: string) => Promise<void> }) {
   const [editando, setEditando] = useState<string | null>(null)
   const [valor, setValor] = useState('')
-  const filas = useMemo(() => cuentas.filter((c) => c.codigo !== 'otro' || pedidos.some((p) => p.metodo === 'otro') || gastos.some((g) => g.cuenta === 'otro')).map((c) => {
+  // «Otro» y «Capital» solo aparecen si se usaron
+  const filas = useMemo(() => cuentas.filter((c) => (c.codigo !== 'otro' && c.codigo !== 'capital') || c.saldo_inicial
+    || pedidos.some((p) => p.metodo === c.codigo) || gastos.some((g) => g.cuenta === c.codigo) || (c.codigo === 'capital' && aportes.length)).map((c) => {
     const ventas = pedidos.filter((p) => COBRADO.includes(p.estado) && p.metodo === c.codigo)
     const gs = gastos.filter((g) => g.cuenta === c.codigo)
     const enBs = c.moneda === 'Bs'
     const entra = ventas.reduce((a, p) => a + (enBs ? p.monto_bs ?? (p.tasa ? p.total * p.tasa : 0) : p.total), 0)
+      + (c.codigo === 'capital' ? aportes.reduce((a, x) => a + x.monto, 0) : 0)
     const sale = gs.reduce((a, g) => a + (enBs ? g.monto_bs ?? (g.tasa ? g.monto * g.tasa : tasa ? g.monto * tasa : 0) : g.monto), 0)
     const sinBs = enBs ? ventas.filter((p) => p.monto_bs == null && !p.tasa).length : 0
     return { c, entra, sale, saldo: c.saldo_inicial + entra - sale, sinBs }
-  }), [cuentas, pedidos, gastos, tasa])
+  }), [cuentas, pedidos, gastos, aportes, tasa])
   const totalUsd = filas.reduce((a, f) => a + (f.c.moneda === 'Bs' ? (tasa ? f.saldo / tasa : 0) : f.saldo), 0)
   const fmt = (c: Cuenta, n: number) => (c.moneda === 'Bs' ? bs(n) : usd(n))
 
@@ -269,8 +276,11 @@ function Cuentas({ cuentas, pedidos, gastos, tasa, pedir, listo }: { cuentas: Cu
 }
 
 /* ------------------------------------------------------------------ nuevo gasto */
-function NuevoGasto({ pedir, tasa, listo }: { pedir: Comun['pedir']; tasa: number | null; listo: (t: string) => Promise<void> }) {
-  const [f, setF] = useState({ fecha: hoy(), categoria: 'Flores e insumos', descripcion: '', monto: '', cuenta: 'efectivo_usd', monto_bs: '', proveedor: '' })
+export function NuevoGasto({ pedir, tasa, listo, cuentaInicial = 'efectivo_usd', titulo = 'Anotar un gasto' }: {
+  pedir: Comun['pedir']; tasa: number | null; listo: (t: string) => Promise<void>; cuentaInicial?: CodigoCuenta; titulo?: string
+}) {
+  const [f, setF] = useState<{ fecha: string; categoria: string; descripcion: string; monto: string; cuenta: string; monto_bs: string; proveedor: string }>(
+    { fecha: hoy(), categoria: 'Flores e insumos', descripcion: '', monto: '', cuenta: cuentaInicial, monto_bs: '', proveedor: '' })
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const pon = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
@@ -295,16 +305,17 @@ function NuevoGasto({ pedir, tasa, listo }: { pedir: Comun['pedir']; tasa: numbe
 
   return (
     <form className="pn-marco pn-card ng-entrada" onSubmit={enviar}>
-      <div className="ng-entrada__top"><h2>Anotar un gasto</h2></div>
+      <div className="ng-entrada__top"><h2>{titulo}</h2></div>
       <div className="ng-entrada__campos ng-entrada__campos--gasto">
-        <label className="ng-campo"><span>Fecha</span><input type="date" value={f.fecha} max={hoy()} onChange={(e) => pon('fecha', e.target.value)} /></label>
+        <label className="ng-campo"><span>Fecha</span><input type="date" value={f.fecha} max={sumarDias(hoy(), 7)} onChange={(e) => pon('fecha', e.target.value)} /></label>
         <label className="ng-campo"><span>Categoría</span><select value={f.categoria} onChange={(e) => pon('categoria', e.target.value)}>{CATEGORIAS_GASTO.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label className="ng-campo ng-ancho"><span>Descripción</span><input value={f.descripcion} maxLength={160} onChange={(e) => pon('descripcion', e.target.value)} placeholder="Papel coreano, pago del local…" /></label>
-        <label className="ng-campo"><span>Pagado con</span><select value={f.cuenta} onChange={(e) => pon('cuenta', e.target.value)}>{METODOS.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
+        <label className="ng-campo"><span>Pagado con</span><select value={f.cuenta} onChange={(e) => pon('cuenta', e.target.value)}>{CUENTAS_GASTO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
         {enBs && <label className="ng-campo"><span>Monto Bs</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.monto_bs} onChange={(e) => montoBs(e.target.value)} /></label>}
         <label className="ng-campo"><span>Monto ${enBs && tasa ? <i> (a tasa de hoy)</i> : ''}</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.monto} onChange={(e) => pon('monto', e.target.value)} /></label>
         <label className="ng-campo"><span>Proveedor <i>(opcional)</i></span><input value={f.proveedor} maxLength={80} onChange={(e) => pon('proveedor', e.target.value)} /></label>
       </div>
+      {f.cuenta === 'capital' && <p className="pn-nota ng-nota-0"><b>Sale del capital de los socios:</b> no toca el dinero de las ventas. Igual cuenta como gasto del negocio.</p>}
       <p className="pn-nota ng-nota-0">Lo pagado al motorizado se anota en cada pedido y ya se suma aquí: no lo repitas como gasto. Las compras de flores se anotan solas si las registras en Inventario.</p>
       {error && <p className="pn-error" role="alert">{error}</p>}
       <div className="ng-entrada__acc"><button className="ik-btn ik-btn--solid" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Anotar gasto'}</button></div>

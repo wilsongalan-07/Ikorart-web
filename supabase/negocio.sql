@@ -10,6 +10,7 @@
 --   movimientos    entradas y salidas del inventario (compras, ventas, mermas, ajustes)
 --   cuentas        dónde está el dinero (Pago Móvil, Zelle, Binance, efectivo) con su saldo inicial
 --   gastos         todo lo que se paga (flores, delivery, empaque…)
+--   aportes        el dinero que los socios inyectan a la empresa (cuenta «capital»)
 --   semillas       cada pedido o cliente nuevo siembra una palabra en la flor de la portada
 --   flores         flores completadas (al llegar a la meta) para «Flores que crecieron»
 
@@ -175,6 +176,13 @@ insert into public.cuentas (codigo, nombre, moneda, orden) values
   ('efectivo_bs', 'Efectivo en bolívares', 'Bs', 5),
   ('otro', 'Otro', 'USD', 6)
 on conflict (codigo) do nothing;
+-- Capital: el dinero que los socios meten a la empresa (tabla aportes). Los gastos pagados «con capital» salen
+-- de aquí y no tocan el dinero de las ventas.
+alter table public.cuentas drop constraint if exists cuentas_codigo_check;
+alter table public.cuentas add constraint cuentas_codigo_check
+  check (codigo in ('pago_movil', 'zelle', 'binance', 'efectivo_usd', 'efectivo_bs', 'otro', 'capital'));
+insert into public.cuentas (codigo, nombre, moneda, orden) values ('capital', 'Capital (aportes de los socios)', 'USD', 7)
+on conflict (codigo) do nothing;
 
 create table if not exists public.gastos (
   id bigint generated always as identity primary key,
@@ -191,6 +199,18 @@ create table if not exists public.gastos (
   creado timestamptz not null default now()
 );
 create index if not exists gastos_fecha on public.gastos (fecha desc);
+
+-- ============================================================ capital
+-- Cada inyección de dinero de un socio a la empresa. Entra a la cuenta «capital»; no es venta ni ganancia.
+create table if not exists public.aportes (
+  id bigint generated always as identity primary key,
+  fecha date not null default public.hoy_vzla(),
+  socio text not null default 'Chrystian' check (char_length(btrim(socio)) between 2 and 60),
+  monto numeric(10, 2) not null check (monto > 0 and monto < 1000000),     -- en $
+  nota text not null default '' check (char_length(nota) <= 200),
+  creado timestamptz not null default now()
+);
+create index if not exists aportes_fecha on public.aportes (fecha desc);
 
 -- ============================================================ inventario automático
 -- Saca del inventario lo que lleva el pedido (según la receta de su ramo, por la cantidad).
@@ -637,7 +657,7 @@ end $recetas$;
 do $seg$
 declare t text;
 begin
-  foreach t in array array['negocio_ajustes', 'pedidos', 'insumos', 'recetas', 'movimientos', 'cuentas', 'gastos', 'flores', 'semillas'] loop
+  foreach t in array array['negocio_ajustes', 'pedidos', 'insumos', 'recetas', 'movimientos', 'cuentas', 'gastos', 'aportes', 'flores', 'semillas'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);

@@ -30,7 +30,10 @@ export type Movimiento = {
   id: number; fecha: string; insumo: string; cantidad: number; motivo: string
   pedido_id: number | null; gasto_id: number | null; costo_unit: number | null; nota: string
 }
-export type Cuenta = { codigo: Exclude<Metodo, ''>; nombre: string; moneda: 'USD' | 'Bs'; saldo_inicial: number; orden: number }
+/** Cuentas de dinero: las de cobro (los métodos de pago) y «capital», lo que inyectan los socios. */
+export type CodigoCuenta = Exclude<Metodo, ''> | 'capital'
+export type Cuenta = { codigo: CodigoCuenta; nombre: string; moneda: 'USD' | 'Bs'; saldo_inicial: number; orden: number }
+export type Aporte = { id: number; fecha: string; socio: string; monto: number; nota: string; creado: string }
 export type Gasto = {
   id: number; fecha: string; categoria: string; descripcion: string; monto: number; cuenta: string
   monto_bs: number | null; tasa: number | null; proveedor: string; pedido_id: number | null; creado: string
@@ -59,6 +62,13 @@ export const METODOS: { id: Exclude<Metodo, ''>; nombre: string; moneda: 'USD' |
   { id: 'otro', nombre: 'Otro', moneda: 'USD' },
 ]
 export const nombreMetodo = (m: Metodo) => METODOS.find((x) => x.id === m)?.nombre ?? 'Sin definir'
+/** Con qué se puede pagar un gasto: lo mismo que cobra el negocio más el capital de los socios. */
+export const CUENTAS_GASTO: { id: CodigoCuenta; nombre: string; moneda: 'USD' | 'Bs' }[] = [
+  ...METODOS, { id: 'capital', nombre: 'Capital (socios)', moneda: 'USD' },
+]
+export const nombreCuenta = (c: string) => CUENTAS_GASTO.find((x) => x.id === c)?.nombre ?? 'Sin definir'
+/** Quién inyecta capital si no se dice otro. */
+export const SOCIO = 'Chrystian'
 export const esBs = (m: Metodo | string) => m === 'pago_movil' || m === 'efectivo_bs'
 
 export const ORIGENES: { id: Origen; nombre: string }[] = [
@@ -141,9 +151,11 @@ export async function textoError(r: Response): Promise<string> {
 
 export type Datos = {
   pedidos: Pedido[]; insumos: Insumo[]; recetas: Receta[]; movimientos: Movimiento[]
-  cuentas: Cuenta[]; gastos: Gasto[]
+  cuentas: Cuenta[]; gastos: Gasto[]; aportes: Aporte[]
   /** la base aún no tiene paquetes ni tipos: falta ejecutar negocio-vps.sh en el servidor */
   faltaActualizar: boolean
+  /** la base aún no tiene la tabla de aportes (capital): falta ejecutar negocio-vps.sh */
+  sinCapital: boolean
 }
 
 /** Si la base es vieja y no trae «tipo», se adivina por el grupo. */
@@ -160,10 +172,15 @@ export async function cargarTodo(pedir: Pedir): Promise<Datos> {
     '/rest/v1/cuentas?select=*&order=orden.asc',
     '/rest/v1/gastos?select=*&order=fecha.desc,id.desc&limit=20000',
   ]
-  const rs = await Promise.all(rutas.map((r) => pedir(r)))
+  const [rs, ra] = await Promise.all([
+    Promise.all(rutas.map((r) => pedir(r))),
+    // aportes es nueva: si el servidor aún no la tiene, el resto del panel sigue funcionando
+    pedir('/rest/v1/aportes?select=*&order=fecha.desc,id.desc&limit=20000').catch(() => null),
+  ])
   const mala = rs.find((r) => !r.ok)
   if (mala) throw new Error(await textoError(mala))
   const [pedidos, insumos, recetas, movimientos, cuentas, gastos] = await Promise.all(rs.map((r) => r.json()))
+  const aportes: Aporte[] = ra?.ok ? await ra.json() : []
   const n = <T extends Record<string, unknown>>(xs: T[], campos: string[]) =>
     xs.map((x) => { const y: Record<string, unknown> = { ...x }; for (const c of campos) if (y[c] != null) y[c] = Number(y[c]); return y as T })
   return {
@@ -175,6 +192,8 @@ export async function cargarTodo(pedir: Pedir): Promise<Datos> {
     movimientos: n(movimientos, ['cantidad', 'costo_unit']),
     cuentas: n(cuentas, ['saldo_inicial']),
     gastos: n(gastos, ['monto', 'monto_bs', 'tasa']),
+    aportes: n(aportes, ['monto']),
+    sinCapital: !ra?.ok,
     faltaActualizar: insumos.length > 0 && !('por_paquete' in insumos[0] && 'tipo' in insumos[0]),
   }
 }

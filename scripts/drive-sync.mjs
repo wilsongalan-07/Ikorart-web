@@ -46,19 +46,20 @@ const fecha = (iso) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 
 const dia = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ }) : '')
 const num = (v) => (v == null || v === '' ? '' : Number(v))
 const ESTADOS = { pendiente: 'Pendiente', por_verificar: 'Por verificar', pagado: 'Pagado', preparando: 'Preparando', en_camino: 'En camino', entregado: 'Entregado', cancelado: 'Cancelado' }
-const METODOS = { pago_movil: 'Pago Móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro' }
+const METODOS = { pago_movil: 'Pago Móvil', zelle: 'Zelle', binance: 'Binance', efectivo_usd: 'Efectivo $', efectivo_bs: 'Efectivo Bs', otro: 'Otro', capital: 'Capital (socios)' }
 const ORIGENES = { web: 'Página web', whatsapp: 'WhatsApp', instagram: 'Instagram', tienda: 'En el estudio', telefono: 'Llamada', otro: 'Otro' }
 const MOTIVOS = { inicial: 'Inventario inicial', compra: 'Compra', venta: 'Venta', devolucion: 'Devolución', merma: 'Merma', ajuste: 'Ajuste' }
 const COBRADO = new Set(['pagado', 'preparando', 'en_camino', 'entregado'])
 
 async function armarTablas() {
-  const [pedidos, inventario, movimientos, recetas, gastos, cuentas] = await Promise.all([
+  const [pedidos, inventario, movimientos, recetas, gastos, cuentas, aportes] = await Promise.all([
     db('pedidos?select=*&order=creado.desc&limit=50000'),
     db('inventario?select=*&order=grupo.asc,codigo.asc'),
     db('movimientos?select=*&order=fecha.desc&limit=5000'),
     db('recetas?select=*&order=ramo_id.asc'),
     db('gastos?select=*&order=fecha.desc&limit=50000'),
     db('cuentas?select=*&order=orden.asc'),
+    db('aportes?select=monto&limit=50000').catch(() => []),   // capital de los socios (si ya existe la tabla)
   ])
   const codigoDe = new Map(pedidos.map((p) => [p.id, p.codigo]))
 
@@ -104,6 +105,7 @@ async function armarTablas() {
   const Cuentas = cuentas.map((c) => {
     const bs = c.moneda === 'Bs'
     const entra = pedidos.filter((p) => COBRADO.has(p.estado) && p.metodo === c.codigo).reduce((a, p) => a + Number(bs ? p.monto_bs ?? (p.tasa ? p.total * p.tasa : 0) : p.total), 0)
+      + (c.codigo === 'capital' ? aportes.reduce((a, x) => a + Number(x.monto), 0) : 0)
     const sale = gastos.filter((g) => g.cuenta === c.codigo).reduce((a, g) => a + Number(bs ? g.monto_bs ?? (g.tasa ? g.monto * g.tasa : 0) : g.monto), 0)
     const r2 = (n) => Math.round(n * 100) / 100
     return { nombre: c.nombre, moneda: c.moneda, saldo_inicial: num(c.saldo_inicial), entradas: r2(entra), salidas: r2(sale), saldo: r2(Number(c.saldo_inicial) + entra - sale) }

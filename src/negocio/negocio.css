@@ -252,6 +252,22 @@
   .ng-receta-tabla td:last-child { grid-column: 1 / -1; }
 }
 
+/* ---------------------------------------------------------------- capital */
+@media (max-width: 640px) {
+  /* movimientos del capital como tarjetas: fecha y monto arriba, el detalle debajo */
+  .ng-tabla-capital { max-height: none; }
+  .ng-tabla-capital thead { display: none; }
+  .ng-tabla-capital table, .ng-tabla-capital tbody, .ng-tabla-capital tfoot { display: block; }
+  .ng-tabla-capital tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid rgba(248, 230, 210, 0.07); }
+  .ng-tabla-capital td { display: block; padding: 0 !important; border: 0 !important; background: none !important; position: static !important; }
+  .ng-tabla-capital td:nth-child(2) { order: 3; color: var(--rs-cream-soft); font-size: 12px; }
+  .ng-tabla-capital td:nth-child(3) { order: 4; grid-column: 1 / -1; }
+  .ng-tabla-capital td:nth-child(4) { order: 2; text-align: right !important; }
+  .ng-tabla-capital td:nth-child(5) { order: 5; grid-column: 1 / -1; }
+  .ng-tabla-capital tfoot td:first-child { grid-column: 1; }
+  .ng-tabla-capital tfoot td:empty { display: none; }
+}
+
 /* ---------------------------------------------------------------- finanzas */
 .ng-res { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ik-line-2); font: 500 12px/1.2 var(--rs-sans); color: var(--rs-cream-soft); }
 .ng-res.is-bien { background: rgba(31, 122, 74, 0.22); border-color: rgba(120, 200, 150, 0.35); color: #b4e2c6; }

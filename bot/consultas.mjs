@@ -114,7 +114,7 @@ function cambio(ahora, antes) {
 const junto = (lineas) => lineas.filter((l) => l !== null && l !== undefined && l !== false).filter((l, i, a) => !(l === '' && (i === 0 || a[i - 1] === ''))).join('\n').trim()
 
 const ORIGEN = { whatsapp: '💬 WhatsApp', instagram: '📸 Instagram', web: '🌐 Web', tienda: '🏪 Tienda', telefono: '📞 Teléfono', otro: '✳️ Otro' }
-const METODO = { pago_movil: '📱 Pago móvil', zelle: '💳 Zelle', binance: '🪙 Binance', efectivo_usd: '💵 Efectivo $', efectivo_bs: '💴 Efectivo Bs', otro: '✳️ Otro', '': '❔ Sin definir' }
+const METODO = { pago_movil: '📱 Pago móvil', zelle: '💳 Zelle', binance: '🪙 Binance', efectivo_usd: '💵 Efectivo $', efectivo_bs: '💴 Efectivo Bs', otro: '✳️ Otro', capital: '🏛️ Capital (socios)', '': '❔ Sin definir' }
 const CORTO = { pendiente: '⏳ sin pagar', por_verificar: '💸 por verificar', pagado: '✅ por preparar', preparando: '💐 preparando', en_camino: '🛵 en camino' }
 const ESTADO = { pendiente: '⏳ Pendientes de pago', por_verificar: '💸 Pago por verificar', pagado: '✅ Pagados (por preparar)', preparando: '💐 En preparación', en_camino: '🛵 En camino' }
 
@@ -315,7 +315,7 @@ async function inventario(c, { db }) {
 
 async function finanzas(c, { db, tasa }) {
   const [d, h, nombre] = rango(c.periodo || 'mes')
-  const [vs, gs, movs, cuentas, todosCobrados, todosGastos, t] = await Promise.all([
+  const [vs, gs, movs, cuentas, todosCobrados, todosGastos, t, aportes] = await Promise.all([
     cobradosEntre(db, d, h),
     todo(db, `gastos?select=categoria,monto&and=(fecha.gte.${d},fecha.lte.${h})`),
     todo(db, `movimientos?select=cantidad,costo_unit&motivo=in.(venta,devolucion)&and=(fecha.gte.${enc(inicio(d))},fecha.lt.${enc(fin(h))})`),
@@ -323,6 +323,7 @@ async function finanzas(c, { db, tasa }) {
     todo(db, `pedidos?select=metodo,total,monto_bs,tasa&estado=in.(${COBRADO.join(',')})&metodo=neq.`),
     todo(db, 'gastos?select=cuenta,monto,monto_bs,tasa'),
     tasa().catch(() => null),
+    todo(db, 'aportes?select=monto').catch(() => []),   // capital de los socios (si ya existe la tabla)
   ])
   const ingresos = vs.reduce((a, p) => a + Number(p.total), 0)
   const motorizados = vs.reduce((a, p) => a + Number(p.delivery_pagado || 0), 0)
@@ -339,6 +340,7 @@ async function finanzas(c, { db, tasa }) {
   const saldos = (cuentas || []).map((cu) => {
     const enBs = cu.moneda === 'Bs'
     const entra = todosCobrados.filter((p) => p.metodo === cu.codigo).reduce((a, p) => a + (enBs ? Number(p.monto_bs ?? (p.tasa ? p.total * p.tasa : 0)) : Number(p.total)), 0)
+      + (cu.codigo === 'capital' ? aportes.reduce((a, x) => a + Number(x.monto), 0) : 0)
     const sale = todosGastos.filter((g) => g.cuenta === cu.codigo).reduce((a, g) => a + (enBs ? Number(g.monto_bs ?? (g.tasa ? g.monto * g.tasa : tv ? g.monto * tv : 0)) : Number(g.monto)), 0)
     return { cu, saldo: Number(cu.saldo_inicial) + entra - sale, usado: entra || sale || Number(cu.saldo_inicial) }
   }).filter((x) => x.usado)

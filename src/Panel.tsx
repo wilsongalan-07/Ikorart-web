@@ -141,9 +141,9 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
   const [act, setAct] = useState(0)
   const [verFilas, setVerFilas] = useState(40)
   const dias = PERIODOS.find((p) => p.id === periodo)!.dias
-  const [pestana, setPestana] = useState<'negocio' | 'costos' | 'metricas' | 'catalogo' | 'resenas' | 'asistente' | 'jardin'>(() => {
+  const [pestana, setPestana] = useState<'negocio' | 'costos' | 'capital' | 'metricas' | 'catalogo' | 'resenas' | 'asistente' | 'jardin'>(() => {
     const h = location.hash.slice(1).split('/')[0]
-    return h === 'costos' || h === 'metricas' || h === 'catalogo' || h === 'resenas' || h === 'asistente' || h === 'jardin' ? h : 'negocio'
+    return h === 'costos' || h === 'capital' || h === 'metricas' || h === 'catalogo' || h === 'resenas' || h === 'asistente' || h === 'jardin' ? h : 'negocio'
   })
   const irA = (p: typeof pestana) => { setPestana(p); history.replaceState(null, '', p === 'negocio' ? location.pathname : `#${p}`) }
   const pedir = useMemo(() => crearPedir(sesion, renovar, onSalir), [sesion, renovar, onSalir])
@@ -235,7 +235,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
       <header className="pn-top">
         <img src={logoCrema} alt="Ikorart — Estudio Floral" width={1200} height={379} />
         <nav className="pn-tabs" aria-label="Secciones del panel">
-          {([['negocio', 'Negocio'], ['costos', 'Costos'], ['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['asistente', 'Asistente'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
+          {([['negocio', 'Negocio'], ['costos', 'Costos'], ['capital', 'Capital'], ['metricas', 'Métricas'], ['catalogo', 'Catálogo'], ['resenas', 'Reseñas'], ['asistente', 'Asistente'], ['jardin', 'Jardín']] as const).map(([id, n]) => (
             <button key={id} type="button" aria-pressed={pestana === id} onClick={() => irA(id)}>
               {n}
             </button>
@@ -249,6 +249,7 @@ function Tablero({ sesion, onSalir, renovar }: { sesion: Sesion; onSalir: () => 
 
       {pestana === 'negocio' && <main className="pn-main pn-main--ancho pn-cambio"><PanelNegocio pedir={pedir} /></main>}
       {pestana === 'costos' && <main className="pn-main pn-main--ancho pn-cambio"><PanelNegocio pedir={pedir} fija="costos" /></main>}
+      {pestana === 'capital' && <main className="pn-main pn-main--ancho pn-cambio"><PanelNegocio pedir={pedir} fija="capital" /></main>}
       {pestana === 'catalogo' && <main className="pn-main pn-cambio"><PanelCatalogo pedir={pedir} /></main>}
       {pestana === 'resenas' && <main className="pn-main pn-cambio"><PanelResenas pedir={pedir} /></main>}
       {pestana === 'asistente' && <main className="pn-main pn-cambio"><PanelAsistente pedir={pedir} /></main>}
