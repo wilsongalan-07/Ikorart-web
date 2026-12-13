@@ -1,5 +1,6 @@
 // Consultas del panel desde el grupo del equipo («Bot Registro Ikorart»). Es el ÚNICO lugar donde el bot da
-// información interna: ventas, visitas de la web, inventario, finanzas, pedidos abiertos y clientes.
+// información interna: ventas, visitas de la web, inventario, finanzas, pedidos abiertos, clientes y cotizaciones
+// de ramos con los costos del panel («cotiza 24 rosas rojas, 5 papeles coreanos y 15 varas de rusco»).
 // Con los clientes el bot nunca usa nada de esto.
 //
 // entender(texto) → { tipo, periodo } o null si es conversación normal del equipo (no se responde).
@@ -37,8 +38,13 @@ const PERIODOS = [
   ['semana', /\bsemana\b/], ['mes', /\bmes\b/], ['anio', /\b(ano|anio)\b/],
 ]
 
+// «cotízame un ramo de 24 rosas…», «cotiza el granate», «¿cuánto cuesta hacer 12 rosas con 5 papeles?»
+const PIDE_COTIZAR = /\b(cotiz\w*|presupuest\w*|cuanto (me )?(cuesta|costaria|sale|saldria) (hacer|armar|montar)|costo de (hacer|armar)|cuanto (nos )?cuesta el ramo|costo del? (ramo|granate|\w+ ramo))\b/
+
 export function entender(texto, { ramos = [] } = {}) {
   if (/^\s*\?+\s*$/.test(String(texto))) return { tipo: 'ayuda', periodo: null, texto: '?' }
+  const tc = sinAcentos(texto).replace(/[¿?¡!;:]+/g, ' ').replace(/\s+/g, ' ').trim()   // con comas: «1,5 papeles»
+  if (tc && tc.length <= 600 && PIDE_COTIZAR.test(tc)) return { tipo: 'cotizar', periodo: null, texto: tc }
   const t = sinAcentos(texto).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (!t || t.length > 140) return null
   if (/#[a-z0-9]{4,8}\b/.test(t)) return null                       // trae un código: es una orden de pedido
@@ -127,7 +133,7 @@ const cobradosEntre = (db, d, h, campos = 'codigo,origen,ramo_nombre,cantidad,to
 
 /* ------------------------------------------------------------------ respuestas */
 export async function responder(c, ctx) {
-  const f = { calculo, ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes, comanda, pagos, tasa: tasaDia, delivery, precio }[c.tipo]
+  const f = { cotizar, calculo, ayuda, resumen, ventas, visitas, inventario, finanzas, pedidos, clientes, comanda, pagos, tasa: tasaDia, delivery, precio }[c.tipo]
   if (!f) return null
   try { return await f(c, ctx) }
   catch (e) {
@@ -154,6 +160,10 @@ function ayuda() {
     '💐 *precio del Granate* · *precios de rosas* · *catálogo*',
     '🚚 *delivery a Mañongo* · *zonas de delivery*',
     '💳 *datos de pago* · 💱 *tasa*',
+    '*Cotizar con los costos del panel*',
+    '🧾 *cotiza 24 rosas rojas, 5 papeles coreanos y 15 varas de rusco* — costo de cada cosa, total y precio sugerido',
+    '🧾 *cotiza el granate* · _cotiza el marquesa + 1 caja_ · _… y lo vendo en 60$_ → te dice cuánto te queda',
+    '',
     '🧮 *¿cuánto es 25$?* · _20$ + 3$_ · _2 x 15$_ · _1000 bs en $_ → bolívares a la tasa del día + Pago Móvil',
     '📝 *mándame la comanda* — la planilla para reenviarle a un cliente',
     '',
@@ -638,3 +648,131 @@ async function calculo(c, { tasa, web }) {
     pm?.datos?.length ? `💵 *Monto: ${bs(montoBs)}*` : null,
   ])
 }
+
+/* ------------------------------------------------------------------ cotizar un ramo */
+// Usa los mismos datos del panel (Costos): precio por unidad de cada flor y artículo y las recetas de los ramos.
+// «cotiza 24 rosas rojas, 5 papeles coreanos y 15 varas de rusco» · «cotiza el granate + 1 caja y lo vendo en 25$»
+
+const NUMEROS = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, quince: 15, veinte: 20, media: 0.5, medio: 0.5 }
+const ALIAS = {
+  ruscus: 'rusco', rusc: 'rusco', gypson: 'gypsophila', gypso: 'gypsophila', gyp: 'gypsophila', yipso: 'gypsophila', paniculata: 'gypsophila',
+  hortencia: 'hortensia', alstroemeria: 'astromelia', astromeria: 'astromelia', pompom: 'pompon', liston: 'cinta', razo: 'raso',
+}
+const RELLENO = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'en', 'para', 'ramo', 'ramos', 'vara', 'tallo', 'pliego', 'unidad', 'hoja', 'que', 'lleve', 'lleva', 'sea', 'con', 'mas'])
+/** plural → singular y sinónimos: papeles → papel, rosas → rosa, ruscus → rusco */
+function raizPalabra(w0) {
+  let w = ALIAS[w0] || w0
+  if (w.length > 4 && /[^aeiou]es$/.test(w) && /[lnrdz]$/.test(w.slice(0, -2))) w = w.slice(0, -2)
+  else if (w.length > 3 && /s$/.test(w) && !/us$/.test(w)) w = w.slice(0, -1)
+  return ALIAS[w] || w
+}
+const palabras = (t) => sinAcentos(t).replace(/[^a-z0-9ñ ]+/g, ' ').split(/\s+/).filter(Boolean).map(raizPalabra)
+const sinGenero = (w) => (w.length > 3 ? w.replace(/[aoe]$/, '') : w)
+const iguales = (a, b) => a === b || sinGenero(a) === sinGenero(b)   // rojo ≈ roja, blanco ≈ blanca (rosa ≠ rosada)
+
+/** El material que nombra un trozo de texto: el de nombre más completo; si solo dice el grupo, el principal. */
+function materialEn(trozo, insumos) {
+  const ps = palabras(trozo).filter((w) => !RELLENO.has(w) && !/^paquete$/.test(w))
+  if (!ps.length) return null
+  let mejor = null
+  for (const i of insumos) {
+    const toks = palabras(i.nombre).filter((w) => !RELLENO.has(w))
+    if (!toks.length || !toks.every((k) => ps.some((p) => iguales(p, k)))) continue
+    if (!mejor || toks.length > mejor.n || (toks.length === mejor.n && i.principal && !mejor.i.principal)) mejor = { i, n: toks.length }
+  }
+  if (mejor) return mejor.i
+  const delGrupo = insumos.filter((i) => palabras(i.grupo).every((k) => ps.some((p) => iguales(p, k))))
+  if (!delGrupo.length) return null
+  return delGrupo.find((i) => i.color && ps.some((p) => iguales(p, raizPalabra(sinAcentos(i.color))))) ?? delGrupo.find((i) => i.principal) ?? delGrupo[0]
+}
+
+export function leerCotizacion(texto, insumos, ramosCat = [], recetas = []) {
+  let t = sinAcentos(texto)
+    .replace(/\bmedia docena\b/g, '6').replace(/\b(\d+) docenas?\b/g, (_, n) => String(Number(n) * 12)).replace(/\b(una )?docena\b/g, '12')
+    .replace(/\b(un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|media|medio)\b(?= [a-z])/g, (w) => String(NUMEROS[w]))
+  // precio de venta: «lo vendo en 60», «a 60$», «precio 60», «cobrar 60»
+  let venta = null
+  const pv = t.match(/\b(vend\w*|cobr\w*|precio( de venta)?|lo dejo|sale en|a cuanto)\b[^\d]{0,14}(\d+(?:[.,]\d+)?)/)
+  if (pv) { venta = Number(pv[3].replace(',', '.')); t = t.replace(pv[0], ' ') }
+  // un ramo del catálogo como base: «cotiza el granate»
+  const base = ramosNombrados(t.replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' '), ramosCat)[0] || null
+  const lineas = [], noEntendi = []
+  const sumar = (i, n, origen) => {
+    const ya = lineas.find((l) => l.i.codigo === i.codigo)
+    if (ya) ya.n += n; else lineas.push({ i, n, origen })
+  }
+  if (base) {
+    for (const r of recetas.filter((x) => x.ramo_id === base.id)) {
+      const i = r.insumo ? insumos.find((x) => x.codigo === r.insumo)
+        : insumos.filter((x) => sinAcentos(x.grupo) === sinAcentos(r.grupo)).sort((a, b) => Number(b.principal) - Number(a.principal))[0]
+      if (i) sumar(i, Number(r.cantidad), 'receta'); else noEntendi.push(`${ent(r.cantidad)} ${r.grupo} (de la receta)`)
+    }
+  }
+  // «24 rosas rojas», «5 papeles coreanos», «2 paquetes de rosas», «15 varas de rusco»
+  const re = /(\d+(?:[.,]\d+)?)\s*([^\d]*)/g
+  for (let m; (m = re.exec(t));) {
+    const n = Number(m[1].replace(',', '.'))
+    const trozo = m[2].split(/\s(?:y|con|mas|e)\s|,|\+|;|\bmas\b/)[0].trim()
+    if (!n || !trozo || /^(\$|usd|dolares?|bs|%|dias?)\b/.test(trozo)) continue
+    const i = materialEn(trozo, insumos)
+    if (!i) {
+      if (palabras(trozo).some((w) => !RELLENO.has(w) && !/^(paquete|ramo)$/.test(w))) noEntendi.push(`${ent(n)} ${trozo}`)
+      continue
+    }
+    const porPaquete = /\bpaquetes?\b/.test(trozo) ? Number(i.por_paquete || 1) : 1
+    sumar(i, n * porPaquete, 'extra')
+  }
+  return { lineas, venta, base, noEntendi }
+}
+
+async function cotizar(c, { db, web }) {
+  const [insumos, recetas, w] = await Promise.all([
+    db('inventario?select=*&activo=eq.true&limit=1000'),
+    db('recetas?select=*&limit=2000').catch(() => []),
+    web().catch(() => ({ ramos: [] })),
+  ])
+  const ins = (insumos || []).map((i) => ({ ...i, costo: Number(i.costo || 0), por_paquete: Number(i.por_paquete || 1), costo_paquete: Number(i.costo_paquete ?? i.costo ?? 0) }))
+  const { lineas, venta, base, noEntendi } = leerCotizacion(c.texto, ins, w.ramos || [], recetas || [])
+  if (!lineas.length) {
+    return junto([
+      '🧾 *Para cotizar, dime qué lleva el ramo:*',
+      '_cotiza 24 rosas rojas, 5 papeles coreanos, 15 varas de rusco y 1 lazo_',
+      '_cotiza el granate_ · _cotiza el marquesa + 1 caja y lo vendo en 45$_',
+      noEntendi.length ? `\n❓ No reconocí: ${noEntendi.map((x) => `«${x}»`).join(', ')}. Revisa cómo se llama en *Panel → Costos → Flores*.` : null,
+    ])
+  }
+  const costo = lineas.reduce((a, l) => a + l.n * l.i.costo, 0)
+  const sinPrecio = lineas.filter((l) => !l.i.costo)
+  const nombre = (l) => {
+    const u = (l.i.unidad || 'unidad').trim()
+    return u !== 'unidad' ? `${ent(l.n)} ${u}${l.n === 1 ? '' : 's'} de ${l.i.nombre.toLowerCase()}` : `${ent(l.n)} × ${l.i.nombre.toLowerCase()}`
+  }
+  const sugerido = (m) => Math.ceil(costo / (1 - m))
+  const precioVenta = venta ?? (base ? Number(base.precio) : null)
+  const gan = precioVenta != null ? precioVenta - costo : null
+  const flores = lineas.filter((l) => l.i.tipo !== 'articulo'), arts = lineas.filter((l) => l.i.tipo === 'articulo')
+  const linea = (l) => `• ${nombre(l)} _(${usd4(l.i.costo)} c/u)_ = *${usd(l.n * l.i.costo)}*${l.i.costo ? '' : ' ⚠️ _sin precio_'}`
+  return junto([
+    `*🧾 Cotización${base ? ` · ${base.nombre}` : ''}*`,
+    base && lineas.some((l) => l.origen === 'extra') ? `_Receta del ${base.nombre} + lo que agregaste_` : null,
+    '',
+    flores.length ? '*🌹 Flores y follaje*' : null,
+    ...flores.map(linea),
+    arts.length ? '*🎀 Artículos*' : null,
+    ...arts.map(linea),
+    '',
+    `💸 *Cuesta hacerlo: ${usd(costo)}*`,
+    precioVenta != null ? `🏷️ ${venta != null ? 'Lo vendes en' : 'Precio del catálogo'}: *${usd(precioVenta)}*` : null,
+    gan != null ? `${gan >= 0 ? '💰' : '🔻'} *Te queda: ${usd(gan)}*${precioVenta > 0 ? ` _(margen ${(gan / precioVenta * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })} %)_` : ''}` : null,
+    '',
+    costo > 0 ? '*Precio sugerido*' : null,
+    costo > 0 ? `▫️ ganar 50 % → *${usd(sugerido(0.5))}*` : null,
+    costo > 0 ? `▫️ ganar 60 % → *${usd(sugerido(0.6))}*` : null,
+    costo > 0 ? `▫️ ganar 70 % → *${usd(sugerido(0.7))}*` : null,
+    '',
+    sinPrecio.length ? `⚠️ Sin precio en el panel: ${sinPrecio.map((l) => l.i.nombre.toLowerCase()).join(', ')} (no suman). Ponlo en *Panel → Costos*.` : null,
+    noEntendi.length ? `❓ No reconocí: ${noEntendi.map((x) => `«${x}»`).join(', ')}` : null,
+    '_Solo materiales: sin delivery ni mano de obra._',
+  ])
+}
+const usd4 = (n) => `$${Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
