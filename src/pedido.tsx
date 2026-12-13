@@ -1,5 +1,5 @@
 /** Piezas del pedido que comparten el catálogo y la página de pagos: tasa, calculadora, entrega, total y tarjeta. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import dorso from './assets/tarjeta-dorso.webp'
 import frenteImg from './assets/tarjeta-frente.webp'
 import { ZONAS, precio } from './ikorart.config'
@@ -86,7 +86,7 @@ export function lineasEntrega(e: Entrega): string[] {
 /** Delivery que suma al total en dólares (0 si es pick-up o está por cotizar). */
 export const extraEntrega = (e: Entrega) => (e.modo === 'delivery' && !e.cotizar && e.precio ? e.precio : 0)
 
-export function Entrega({ value, onChange }: { value: Entrega; onChange: (e: Entrega) => void }) {
+function EntregaBase({ value, onChange }: { value: Entrega; onChange: (e: Entrega) => void }) {
   const [q, setQ] = useState('')
   const termino = q.trim().toLowerCase()
   const grupos = ZONAS.map((g) => ({
@@ -192,6 +192,9 @@ export function Entrega({ value, onChange }: { value: Entrega; onChange: (e: Ent
   )
 }
 
+/** Se vuelve a dibujar solo si cambia la entrega (no con cada letra de la dedicatoria). */
+export const Entrega = memo(EntregaBase)
+
 /** Total del pedido: ramo + delivery (si lo hay) y su equivalente en bolívares. */
 export function Total({ base, entrega, metodo }: { base: number | null; entrega: Entrega; metodo?: string }) {
   const { tasa } = useTasa()
@@ -217,61 +220,76 @@ export function Total({ base, entrega, metodo }: { base: number | null; entrega:
    Con 120 caracteres en una sola línea de texto, cabe siempre en tres o cuatro renglones legibles. */
 export const MAX_TARJETA = 120
 
-/** Ajusta el tamaño de la letra para que el mensaje llene el recuadro sin salirse. */
+/** Ajusta el tamaño de la letra para que el mensaje llene el recuadro sin salirse.
+    Búsqueda binaria: unas 7 medidas por cambio, no una por cada medio píxel. */
 function useAjuste(texto: string) {
   const caja = useRef<HTMLDivElement>(null)
   const linea = useRef<HTMLParagraphElement>(null)
-  useLayoutEffect(() => {
+  const ajustar = useRef(() => {})
+  ajustar.current = () => {
     const c = caja.current, p = linea.current
     if (!c || !p) return
-    const ajustar = () => {
-      const ancho = c.clientWidth
-      if (!ancho) return
-      let t = ancho * 0.13 // letra grande para mensajes cortos
-      const min = ancho * 0.048
-      p.style.fontSize = `${t}px`
-      while (t > min && (p.scrollHeight > c.clientHeight || p.scrollWidth > c.clientWidth)) {
-        t -= 0.5
-        p.style.fontSize = `${t}px`
-      }
+    const ancho = c.clientWidth, alto = c.clientHeight
+    if (!ancho) return
+    let lo = ancho * 0.048, hi = ancho * 0.13
+    for (let i = 0; i < 7; i++) {
+      const mid = (lo + hi) / 2
+      p.style.fontSize = `${mid}px`
+      if (p.scrollHeight <= alto && p.scrollWidth <= ancho) lo = mid
+      else hi = mid
     }
-    ajustar()
-    const ro = new ResizeObserver(ajustar)
+    p.style.fontSize = `${Math.floor(lo * 2) / 2}px`
+  }
+  useLayoutEffect(() => { ajustar.current() }, [texto])
+  useEffect(() => {
+    const c = caja.current
+    if (!c) return
+    let ancho = c.clientWidth
+    const ro = new ResizeObserver(() => { if (c.clientWidth !== ancho) { ancho = c.clientWidth; ajustar.current() } })
     ro.observe(c)
-    document.fonts?.ready.then(ajustar)
+    document.fonts?.ready.then(() => ajustar.current())
     return () => ro.disconnect()
-  }, [texto])
+  }, [])
   return { caja, linea }
 }
 
 function VistaTarjeta({ texto }: { texto: string }) {
+  // la vista previa va un paso detrás del teclado: escribir nunca espera a que se redibuje la tarjeta
+  const diferido = useDeferredValue(texto)
   const [frente, setFrente] = useState(false)
-  const vacio = !texto.trim()
-  const { caja, linea } = useAjuste(vacio ? 'x' : texto)
+  const [girando, setGirando] = useState(false)
+  const vacio = !diferido.trim()
+  const { caja, linea } = useAjuste(vacio ? '' : diferido)
   // al escribir, la tarjeta vuelve a mostrar la dedicatoria
-  useEffect(() => { setFrente(false) }, [texto])
+  const frenteRef = useRef(frente)
+  frenteRef.current = frente
+  useEffect(() => { if (frenteRef.current) setFrente(false) }, [texto])
+  const voltear = () => {
+    if (girando) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setFrente((f) => !f); return }
+    // giro plano en dos mitades: en reposo la tarjeta no tiene transformaciones y el texto queda nítido
+    setGirando(true)
+    window.setTimeout(() => { setFrente((f) => !f) }, 200)
+    window.setTimeout(() => { setGirando(false) }, 420)
+  }
   return (
     <figure className="ik-tj" aria-label="Vista previa de la tarjeta de 9 × 5 cm">
-      <div className="ik-tj__escena">
-        <div className={`ik-tj__carta${frente ? ' is-frente' : ''}`}>
-          <div className="ik-tj__cara ik-tj__dorso" aria-hidden={frente}>
-            <img src={dorso} alt="" width={1260} height={720} decoding="async" />
-            <div className="ik-tj__caja" ref={caja}>
-              <p ref={linea} className={vacio ? 'is-vacio' : undefined}>
-                {vacio ? 'Tu dedicatoria aparecerá aquí' : texto.trim()}
-              </p>
-            </div>
-            <span className="ik-tj__brillo" aria-hidden="true" />
+      <div className={`ik-tj__carta${girando ? ' is-girando' : ''}`}>
+        <div className="ik-tj__cara ik-tj__dorso" hidden={frente}>
+          <img src={dorso} alt="" width={1260} height={720} decoding="async" />
+          <div className="ik-tj__caja" ref={caja}>
+            <p ref={linea} className={vacio ? 'is-vacio' : undefined}>
+              {vacio ? 'Tu dedicatoria aparecerá aquí' : diferido.trim()}
+            </p>
           </div>
-          <div className="ik-tj__cara ik-tj__frente" aria-hidden={!frente}>
-            <img src={frenteImg} alt="Frente de la tarjeta de Ikorart" width={1260} height={720} decoding="async" />
-            <span className="ik-tj__brillo" aria-hidden="true" />
-          </div>
+        </div>
+        <div className="ik-tj__cara ik-tj__frente" hidden={!frente}>
+          <img src={frenteImg} alt="Frente de la tarjeta de Ikorart" width={1260} height={720} decoding="async" />
         </div>
       </div>
       <figcaption className="ik-tj__pie">
         <span>Tarjeta impresa de 9 × 5 cm</span>
-        <button type="button" className="ik-link" onClick={() => setFrente((f) => !f)} aria-pressed={frente}>
+        <button type="button" className="ik-link" onClick={voltear} aria-pressed={frente}>
           {frente ? 'Ver la dedicatoria' : 'Ver el frente'}
         </button>
       </figcaption>

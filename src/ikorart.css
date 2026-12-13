@@ -932,36 +932,30 @@ small.ik-aviso { font-size: 12.5px; }
 .ik-tarjeta small { font-size: 12px; color: var(--rs-cream-soft); font-variant-numeric: tabular-nums; transition: color 0.25s ease; }
 .ik-tarjeta small.is-poco { color: var(--ik-champ); }
 
-/* vista previa: la tarjeta real de 9 × 5 cm, con su frente y su dedicatoria */
+/* vista previa: la tarjeta real de 9 × 5 cm, con su frente y su dedicatoria.
+   En reposo no lleva transformaciones (ni giro ni 3D) para que la letra se vea nítida. */
 .ik-tj { margin: 0 0 4px; display: grid; gap: 12px; }
-.ik-tj__escena { perspective: 1400px; padding: 6px 4px 10px; }
-.ik-tj__carta {
-  position: relative; aspect-ratio: 1260 / 720; transform-style: preserve-3d;
-  transform: rotate(-1.4deg); transition: transform 0.8s cubic-bezier(0.32, 0.72, 0, 1);
+.ik-tj__carta { position: relative; aspect-ratio: 1260 / 720; margin: 4px 2px 8px; }
+.ik-tj__carta.is-girando { animation: ik-tj-giro 0.42s cubic-bezier(0.45, 0, 0.55, 1); }
+@keyframes ik-tj-giro { 0% { transform: scaleX(1); } 48% { transform: scaleX(0.02); } 52% { transform: scaleX(0.02); } 100% { transform: scaleX(1); } }
+.ik-tj__cara {
+  position: absolute; inset: 0; border-radius: 3.2% / 5.6%; overflow: hidden; background: #360016;
+  box-shadow: 0 0 0 1px rgba(230, 207, 160, 0.35), 0 18px 30px -10px rgba(8, 0, 3, 0.7), 0 2px 4px rgba(8, 0, 3, 0.45);
 }
-.ik-tj__carta.is-frente { transform: rotate(1.2deg) rotateY(180deg); }
-.ik-tj__cara { position: absolute; inset: 0; border-radius: 3.2% / 5.6%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #360016;
-  box-shadow: 0 0 0 1px rgba(230, 207, 160, 0.35), 0 18px 30px -10px rgba(8, 0, 3, 0.7), 0 2px 4px rgba(8, 0, 3, 0.45); }
-.ik-tj__frente { transform: rotateY(180deg); }
+.ik-tj__cara[hidden] { display: none; }
 .ik-tj__cara img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* el recuadro blanco de la tarjeta: el texto queda sobre el isotipo */
-.ik-tj__caja { position: absolute; left: 8.5%; right: 8.5%; top: 10%; height: 59%; display: grid; place-items: center; overflow: hidden; container-type: inline-size; }
+.ik-tj__caja { position: absolute; left: 8.5%; right: 8.5%; top: 10%; height: 59%; display: grid; place-items: center; overflow: hidden; }
 .ik-tj__caja p {
   margin: 0; max-width: 100%; text-align: center; color: #360016; overflow-wrap: anywhere;
   font-family: 'Great Vibes', var(--rs-serif); font-weight: 400; line-height: 1.18;
-  animation: ik-tj-tinta 0.35s ease;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 .ik-tj__caja p.is-vacio { color: rgba(54, 0, 22, 0.32); }
-@keyframes ik-tj-tinta { from { opacity: 0.6; } }
-/* papel: un brillo suave que cruza al girar */
-.ik-tj__brillo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.16) 45%, transparent 60%); background-size: 260% 100%; background-position: 100% 0; transition: background-position 0.9s cubic-bezier(0.32, 0.72, 0, 1); }
-.ik-tj__carta.is-frente .ik-tj__brillo { background-position: 0 0; }
+@media (prefers-reduced-motion: reduce) { .ik-tj__carta.is-girando { animation: none; } }
 .ik-tj__pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font-size: 12px; color: var(--rs-cream-soft); letter-spacing: 0.04em; }
 .ik-tj__pie .ik-link { min-height: 32px; }
-@media (prefers-reduced-motion: reduce) {
-  .ik-tj__carta, .ik-tj__brillo { transition: none; }
-  .ik-tj__caja p { animation: none; }
-}
+
 
 /* preguntas frecuentes */
 .ik-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 40px clamp(32px, 6vw, 96px); align-items: start; }
@@ -1667,12 +1661,10 @@ small.ik-aviso { font-size: 12.5px; }
 .ik-ficha__in { display: block; position: relative; min-height: 0; }
 .ik-ficha__asa { display: none; }
 .ik-ficha__x { position: absolute; top: 16px; right: 16px; z-index: 2; background: rgba(31, 0, 12, 0.55); }
-.ik-ficha__cabeza { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 34px clamp(22px, 6vw, 44px) 22px; }
-.ik-ficha__ventana {
-  position: relative; width: min(64%, 300px); aspect-ratio: 4 / 5; margin-bottom: 10px;
-  border-radius: 50% 50% 6px 6px / 40% 40% 6px 6px; overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(230, 207, 160, 0.55), 0 0 0 6px var(--ik-noir), 0 0 0 7px rgba(230, 207, 160, 0.28), 0 24px 40px -18px rgba(0, 0, 0, 0.7);
-}
+.ik-ficha { --ficha-pad: clamp(22px, 6vw, 44px); }
+.ik-ficha__cabeza { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 0 var(--ficha-pad) 22px; }
+/* la foto como antes: a todo lo ancho, arriba de la ficha */
+.ik-ficha__ventana { width: calc(100% + 2 * var(--ficha-pad)); margin: 0 calc(-1 * var(--ficha-pad)) 12px; aspect-ratio: 4 / 3; max-height: 440px; overflow: hidden; border-bottom: 1px solid var(--ik-line); }
 .ik-ficha .ik-ficha__ventana .ik-ficha__img { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; object-fit: cover; }
 .ik-ficha .ik-ficha__ventana .ik-ph { min-height: 0; height: 100%; }
 .ik-ficha h2 { margin: 0; font: 400 clamp(40px, 10vw, 54px)/1 var(--rs-serif); letter-spacing: -0.01em; }
@@ -1681,7 +1673,7 @@ small.ik-aviso { font-size: 12.5px; }
 .ik-ficha__price { flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 0; border: 0; }
 .ik-ficha__price > p:first-child { font-size: 48px; }
 .ik-ficha__share { justify-self: center; }
-.ik-ficha__body { display: grid; gap: 18px; padding: 24px clamp(22px, 6vw, 44px) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ik-line); }
+.ik-ficha__body { display: grid; gap: 18px; padding: 24px var(--ficha-pad) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ik-line); }
 .ik-ficha .ik-entrega { margin-top: 0; }
 /* pick-up o delivery: dos placas para elegir */
 .ik-ficha .ik-tabs--2 { gap: 10px; border: 0; }
@@ -1719,8 +1711,8 @@ small.ik-aviso { font-size: 12.5px; }
   .ik-ficha__asa { display: grid; place-items: center; position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: 34px; touch-action: none; cursor: grab; }
   .ik-ficha__asa span { width: 42px; height: 5px; border-radius: 3px; background: rgba(248, 230, 210, 0.35); }
   .ik-ficha__x { top: 22px; right: 16px; }
-  .ik-ficha__cabeza { padding-top: 46px; }
-  .ik-ficha__ventana { width: min(62%, 260px); }
+  .ik-ficha__ventana { max-height: 42dvh; }
+  .ik-ficha__asa span { background: rgba(248, 230, 210, 0.7); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
   .ik-ficha .ik-ficha__img { aspect-ratio: auto; max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) {
