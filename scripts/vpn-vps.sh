@@ -244,9 +244,12 @@ UNIT
 dns_estado() {
   echo "== DNS de la VPN ($DNS_IP)"
   systemctl is-active --quiet unbound && dice "Servicio: activo" || dice "Servicio: APAGADO (instálalo con: bash $0)"
-  dice "Dominios bloqueados: $(grep -c always_nxdomain /etc/unbound/ikorart-bloqueo.conf 2>/dev/null || echo 0)"
+  local nb np
+  nb="$(grep -c always_nxdomain /etc/unbound/ikorart-bloqueo.conf 2>/dev/null || true)"
+  np="$(grep -c . "$DNS_PERMITIDOS" 2>/dev/null || true)"
+  dice "Dominios bloqueados: ${nb:-0}"
   dice "Lista actualizada: $(date -r /etc/unbound/ikorart-bloqueo.conf '+%Y-%m-%d %H:%M' 2>/dev/null || echo nunca)"
-  dice "Permitidos a mano: $(grep -c . "$DNS_PERMITIDOS" 2>/dev/null || echo 0)"
+  dice "Permitidos a mano: ${np:-0}"
   local a b
   a="$(dig +short +time=3 +tries=1 @"$DNS_IP" ad-emea.doubleclick.net A 2>/dev/null | head -1)"
   b="$(dig +short +time=5 +tries=1 @"$DNS_IP" ikorart.com A 2>/dev/null | tail -1)"
