@@ -1,5 +1,5 @@
 /**
- * Panel → Negocio: pedidos, clientes, inventario y finanzas en un mismo lugar.
+ * Panel → Negocio: pedidos, clientes, inventario, costos de los ramos y finanzas en un mismo lugar.
  * Todo vive en Supabase (supabase/negocio.sql) y el servidor copia cada cambio a Google Drive.
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -10,11 +10,12 @@ import { cargarTodo, type Datos } from './datos'
 import { Pedidos } from './Pedidos'
 import { Clientes } from './Clientes'
 import { Inventario } from './Inventario'
+import { Costos } from './Costos'
 import { Finanzas } from './Finanzas'
 import './negocio.css'
 
 const SECCIONES = [
-  ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['inventario', 'Inventario'], ['finanzas', 'Finanzas'],
+  ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['inventario', 'Inventario'], ['costos', 'Costos'], ['finanzas', 'Finanzas'],
 ] as const
 type Seccion = (typeof SECCIONES)[number][0]
 
@@ -75,7 +76,8 @@ export function PanelNegocio({ pedir }: { pedir: Pedir }) {
         <div key={sec} className="pn-cambio ng-sec">
           {sec === 'pedidos' && <Pedidos pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
           {sec === 'clientes' && <Clientes pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
-          {sec === 'inventario' && <Inventario pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
+          {sec === 'inventario' && <Inventario pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} irCostos={() => ir('costos')} />}
+          {sec === 'costos' && <Costos pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} ramos={ramos} />}
           {sec === 'finanzas' && <Finanzas pedir={pedir} datos={datos} recargar={recargar} avisar={avisar} />}
         </div>
       )}

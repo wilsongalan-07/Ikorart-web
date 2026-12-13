@@ -1,20 +1,20 @@
 /**
- * Negocio → Inventario: cada flor o material tiene un código (ROS-ROJ = rosa roja). Las recetas dicen qué lleva
- * cada ramo; cuando un pedido pasa a «Pagado», la base de datos descuenta solo esas flores (y las devuelve si
- * se cancela). Aquí se registran las compras, las mermas y los conteos.
+ * Negocio → Inventario: cada flor o material tiene un código (ROS-ROJ = rosa roja) y llega en paquetes (la rosa
+ * trae 24); el stock se cuenta en unidades y se muestra también en paquetes. Las recetas (en Costos) dicen qué
+ * lleva cada ramo; cuando un pedido pasa a «Pagado», la base de datos descuenta solo esas flores (y las devuelve
+ * si se cancela). Aquí se registran las compras, las mermas y los conteos, por paquetes y unidades sueltas.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { Ramo } from '../ikorart.config'
 import { Cifra } from '../panel-graficas'
 import type { Comun } from './PanelNegocio'
 import {
-  MOTIVOS, borrar, cant, descargarCSV, diaDe, fechaHora, guardar, hoy, lunesDe, usd, type Insumo, type Movimiento, type Receta,
+  MOTIVOS, borrar, cant, descargarCSV, diaDe, enPaquetes, fechaHora, guardar, hoy, lunesDe, unidades, usd, usd4, type Insumo, type Movimiento,
 } from './datos'
 
 const CUENTAS_PAGO = [['efectivo_usd', 'Efectivo $'], ['pago_movil', 'Pago Móvil'], ['zelle', 'Zelle'], ['binance', 'Binance'], ['efectivo_bs', 'Efectivo Bs'], ['otro', 'Otro']] as const
 
-export function Inventario({ pedir, datos, recargar, avisar, ramos }: Comun & { ramos: Ramo[] }) {
-  const { insumos, recetas, movimientos, pedidos } = datos
+export function Inventario({ pedir, datos, recargar, avisar, irCostos }: Comun & { irCostos: () => void }) {
+  const { insumos, movimientos, pedidos } = datos
   const [q, setQ] = useState('')
   const [soloBajos, setSoloBajos] = useState(false)
   const [editando, setEditando] = useState<Partial<Insumo> | null>(null)
@@ -43,7 +43,7 @@ export function Inventario({ pedir, datos, recargar, avisar, ramos }: Comun & { 
 
   const csv = () => descargarCSV('inventario', [
     ['codigo', 'Código'], ['nombre', 'Nombre'], ['grupo', 'Grupo'], ['color', 'Color'], ['unidad', 'Unidad'], ['stock', 'Stock'],
-    ['minimo', 'Mínimo'], ['costo', 'Costo $'], ['valor', 'Valor $'],
+    ['minimo', 'Mínimo'], ['por_paquete', 'Trae el paquete'], ['costo_paquete', 'Precio del paquete $'], ['costo', 'Costo por unidad $'], ['valor', 'Valor $'],
   ], lista)
 
   return (
@@ -82,7 +82,7 @@ export function Inventario({ pedir, datos, recargar, avisar, ramos }: Comun & { 
         ) : (
           <div className="ng-tabla">
             <table>
-              <thead><tr><th>Código</th><th>Nombre</th><th>Grupo</th><th className="ng-num">Stock</th><th className="ng-num">Mínimo</th><th className="ng-num">Costo</th><th className="ng-num">Valor</th><th>Último movimiento</th></tr></thead>
+              <thead><tr><th>Código</th><th>Nombre</th><th>Grupo</th><th className="ng-num">Stock</th><th className="ng-num">Mínimo</th><th className="ng-num">Paquete</th><th className="ng-num">Valor</th><th>Último movimiento</th></tr></thead>
               <tbody>
                 {lista.map((i) => (
                   <tr key={i.codigo} className={`ng-fila${i.activo ? '' : ' is-inactivo'}`} onClick={() => setEditando(i)}>
@@ -92,10 +92,13 @@ export function Inventario({ pedir, datos, recargar, avisar, ramos }: Comun & { 
                     <td className="ng-num ng-mono">
                       <span className={i.stock <= 0 && i.activo ? 'ng-malo' : ''}>{cant(i.stock)}</span>
                       {bajo(i) && <span className={`ng-pill ${i.stock <= 0 ? 'is-cancelado' : 'is-por_verificar'}`}>{i.stock <= 0 ? 'Agotado' : 'Bajo'}</span>}
-                      <span className="ng-sub">{i.unidad}</span>
+                      <span className="ng-sub">{unidades(i.unidad, i.stock)}{enPaquetes(i.stock, i.por_paquete) && ` · ${enPaquetes(i.stock, i.por_paquete)}`}</span>
                     </td>
                     <td className="ng-num ng-mono">{cant(i.minimo)}</td>
-                    <td className="ng-num ng-mono">{usd(i.costo)}</td>
+                    <td className="ng-num ng-mono">
+                      {i.por_paquete > 1 ? <>{cant(i.por_paquete)} × {usd(i.costo_paquete)}</> : usd(i.costo_paquete)}
+                      <span className="ng-sub">{usd4(i.costo)} c/{(i.unidad || 'unidad').trim()}</span>
+                    </td>
                     <td className="ng-num ng-mono">{usd(i.valor)}</td>
                     <td className="ng-mono">{i.ultimo_movimiento ? fechaHora(i.ultimo_movimiento) : <span className="ng-tenue">—</span>}</td>
                   </tr>
@@ -106,7 +109,13 @@ export function Inventario({ pedir, datos, recargar, avisar, ramos }: Comun & { 
         )}
       </section>
 
-      <Recetas recetas={recetas} insumos={insumos} ramos={ramos} pedir={pedir} listo={async (t) => { await recargar(); avisar(t) }} />
+      <section className="pn-marco pn-card ng-aviso-costos">
+        <div>
+          <h2>Recetas y costo de los ramos</h2>
+          <p className="pn-nota">Lo que lleva cada ramo (lo que se descuenta al pagarse un pedido), cuánto cuesta hacerlo, la ganancia y el margen están en <b>Costos</b>.</p>
+        </div>
+        <button type="button" className="ik-btn" onClick={irCostos}>Ir a Costos</button>
+      </section>
 
       <section className="pn-marco pn-card">
         <h2>Movimientos</h2>
@@ -154,8 +163,9 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
   const activos = insumos.filter((i) => i.activo)
   const [tipo, setTipo] = useState<'compra' | 'merma' | 'conteo'>('compra')
   const [codigo, setCodigo] = useState('')
-  const [cantidad, setCantidad] = useState('')
-  const [costo, setCosto] = useState('')
+  const [cantidad, setCantidad] = useState('')   // unidades sueltas
+  const [paquetes, setPaquetes] = useState('')
+  const [costo, setCosto] = useState('')         // precio del paquete (o de la unidad si no viene en paquetes)
   const [conGasto, setConGasto] = useState(true)
   const [cuenta, setCuenta] = useState('efectivo_usd')
   const [proveedor, setProveedor] = useState('')
@@ -163,16 +173,21 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const ins = insumos.find((i) => i.codigo === codigo)
-  useEffect(() => { if (ins && tipo === 'compra' && !costo && ins.costo) setCosto(String(ins.costo)) }, [ins, tipo, costo])
+  useEffect(() => { if (ins && tipo === 'compra' && !costo && ins.costo_paquete) setCosto(String(ins.costo_paquete)) }, [ins, tipo, costo])
 
-  const n = Number(cantidad)
-  const total = tipo === 'compra' ? n * (Number(costo) || 0) : 0
+  const por = ins?.por_paquete ?? 1
+  const conPaq = por > 1
+  const n = Math.round(((conPaq ? (Number(paquetes) || 0) * por : 0) + (Number(cantidad) || 0)) * 100) / 100
+  const vacio = cantidad === '' && (!conPaq || paquetes === '')
+  const costoUnidad = (Number(costo) || 0) / por
+  const total = tipo === 'compra' ? n * costoUnidad : 0
+  const u = (k: number) => unidades(ins?.unidad ?? 'unidad', k)
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
     if (!ins) { setError('Elige el código.'); return }
-    if (!(n >= 0) || cantidad === '' || (tipo !== 'conteo' && n <= 0)) { setError('Escribe una cantidad válida.'); return }
+    if (!(n >= 0) || vacio || Number(cantidad) < 0 || Number(paquetes) < 0 || (tipo !== 'conteo' && n <= 0)) { setError('Escribe una cantidad válida.'); return }
     setOcupado(true)
     try {
       if (tipo === 'conteo') {
@@ -187,15 +202,15 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
         let gasto_id: number | null = null
         if (conGasto && total > 0) {
           const g = await guardar<{ id: number }>(pedir, 'gastos', {
-            categoria: 'Flores e insumos', descripcion: `${cant(n)} × ${ins.nombre}`, monto: Math.round(total * 100) / 100, cuenta, proveedor: proveedor.trim(),
+            categoria: 'Flores e insumos', descripcion: conPaq && Number(paquetes) > 0 && !Number(cantidad) ? `${cant(Number(paquetes))} paq × ${ins.nombre} (${cant(n)} ${u(n)})` : `${cant(n)} × ${ins.nombre}`, monto: Math.round(total * 100) / 100, cuenta, proveedor: proveedor.trim(),
           })
           gasto_id = g.id
         }
-        await guardar(pedir, 'movimientos', { insumo: ins.codigo, cantidad: n, motivo: 'compra', costo_unit: Number(costo) || null, gasto_id, nota: nota.trim() || proveedor.trim() })
-        if (Number(costo) > 0 && Number(costo) !== ins.costo) await guardar(pedir, 'insumos', { costo: Number(costo) }, `codigo=eq.${encodeURIComponent(ins.codigo)}`)
+        await guardar(pedir, 'movimientos', { insumo: ins.codigo, cantidad: n, motivo: 'compra', costo_unit: costoUnidad ? Math.round(costoUnidad * 10000) / 10000 : null, gasto_id, nota: nota.trim() || proveedor.trim() })
+        if (Number(costo) > 0 && Number(costo) !== ins.costo_paquete) await guardar(pedir, 'insumos', { costo_paquete: Number(costo) }, `codigo=eq.${encodeURIComponent(ins.codigo)}`)
         await listo(`Entraron ${cant(n)} ${ins.nombre.toLowerCase()}${gasto_id ? ' y se anotó el gasto' : ''}`)
       }
-      setCantidad(''); setNota(''); setProveedor('')
+      setCantidad(''); setPaquetes(''); setNota(''); setProveedor('')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -220,10 +235,15 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
             {activos.map((i) => <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre} ({cant(i.stock)})</option>)}
           </select>
         </label>
-        <label className="ng-campo"><span>{tipo === 'conteo' ? 'Hay en total' : tipo === 'merma' ? 'Se dañaron' : 'Entraron'}</span>
+        {conPaq && (
+          <label className="ng-campo"><span>{tipo === 'conteo' ? 'Paquetes cerrados' : tipo === 'merma' ? 'Paquetes dañados' : 'Paquetes'} <i>(de {cant(por)})</i></span>
+            <input type="number" inputMode="numeric" min={0} step="1" value={paquetes} onChange={(e) => setPaquetes(e.target.value)} />
+          </label>
+        )}
+        <label className="ng-campo"><span>{conPaq ? `${u(2)} sueltas`.replace(/^./, (c) => c.toUpperCase()) : tipo === 'conteo' ? 'Hay en total' : tipo === 'merma' ? 'Se dañaron' : 'Entraron'}</span>
           <input type="number" inputMode="decimal" min={0} step="0.01" value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
         </label>
-        {tipo === 'compra' && <label className="ng-campo"><span>Costo c/u $</span><input type="number" inputMode="decimal" min={0} step="0.01" value={costo} onChange={(e) => setCosto(e.target.value)} /></label>}
+        {tipo === 'compra' && <label className="ng-campo"><span>{conPaq ? 'Precio del paquete $' : 'Costo c/u $'}</span><input type="number" inputMode="decimal" min={0} step="0.01" value={costo} onChange={(e) => setCosto(e.target.value)} /></label>}
         {tipo === 'compra' && <label className="ng-campo"><span>Proveedor</span><input value={proveedor} maxLength={80} onChange={(e) => setProveedor(e.target.value)} /></label>}
         {tipo !== 'compra' && <label className="ng-campo ng-ancho"><span>Nota</span><input value={nota} maxLength={200} onChange={(e) => setNota(e.target.value)} placeholder={tipo === 'merma' ? 'Se marchitaron, se rompieron…' : 'Conteo del lunes…'} /></label>}
       </div>
@@ -237,96 +257,20 @@ function Entrada({ insumos, pedir, listo }: { insumos: Insumo[]; pedir: Comun['p
           )}
         </div>
       )}
-      {tipo === 'conteo' && ins && cantidad !== '' && <p className="pn-nota ng-nota-0">El sistema dice {cant(ins.stock)}; se anotará un ajuste de {Number(cantidad) - ins.stock > 0 ? '+' : ''}{cant(Number(cantidad) - ins.stock)}.</p>}
+      {ins && !vacio && conPaq && tipo !== 'conteo' && <p className="pn-nota ng-nota-0">En total: {cant(n)} {u(n)}{tipo === 'compra' && costoUnidad > 0 ? ` a ${usd4(costoUnidad)} c/u` : ''}.</p>}
+      {tipo === 'conteo' && ins && !vacio && <p className="pn-nota ng-nota-0">Hay {cant(n)} {u(n)}{enPaquetes(n, por) && ` (${enPaquetes(n, por)})`}. El sistema dice {cant(ins.stock)}; se anotará un ajuste de {n - ins.stock > 0 ? '+' : ''}{cant(n - ins.stock)}.</p>}
       {error && <p className="pn-error" role="alert">{error}</p>}
       <div className="ng-entrada__acc"><button className="ik-btn ik-btn--solid" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Registrar'}</button></div>
     </form>
   )
 }
 
-/* ------------------------------------------------------------------ recetas */
-function Recetas({ recetas, insumos, ramos, pedir, listo }: { recetas: Receta[]; insumos: Insumo[]; ramos: Ramo[]; pedir: Comun['pedir']; listo: (t: string) => Promise<void> }) {
-  const grupos = [...new Set(insumos.filter((i) => i.activo).map((i) => i.grupo))].sort()
-  const [abierta, setAbierta] = useState<string | null>(null)
-  const [grupo, setGrupo] = useState('')
-  const [fijo, setFijo] = useState('')
-  const [n, setN] = useState('1')
-  const [error, setError] = useState('')
-  const porRamo = useMemo(() => {
-    const m = new Map<string, Receta[]>()
-    for (const r of recetas) m.set(r.ramo_id, [...(m.get(r.ramo_id) ?? []), r])
-    return m
-  }, [recetas])
-  const nombreIns = new Map(insumos.map((i) => [i.codigo, i.nombre]))
-  const sinReceta = ramos.filter((r) => !porRamo.has(r.id)).length
-
-  const agregar = async (ramo: Ramo) => {
-    setError('')
-    const g = fijo ? insumos.find((i) => i.codigo === fijo)?.grupo ?? grupo : grupo
-    if (!g || !(Number(n) > 0)) { setError('Elige qué lleva y cuántas.'); return }
-    try {
-      await guardar(pedir, 'recetas', { ramo_id: ramo.id, grupo: g, insumo: fijo || null, cantidad: Number(n) })
-      setGrupo(''); setFijo(''); setN('1')
-      await listo(`${ramo.nombre}: receta actualizada`)
-    } catch (e) { setError((e as Error).message) }
-  }
-
-  return (
-    <section className="pn-marco pn-card">
-      <h2>Recetas de los ramos</h2>
-      <p className="pn-nota">Lo que lleva cada ramo. Por grupo (Rosa) usa el color del pedido; con un código fijo (PAP-NEG) usa siempre ese.{sinReceta ? ` ${sinReceta} ${sinReceta === 1 ? 'ramo no tiene' : 'ramos no tienen'} receta: no descuentan nada.` : ''}</p>
-      <ul className="ng-recetas">
-        {ramos.map((ramo) => {
-          const lineas = porRamo.get(ramo.id) ?? []
-          const ab = abierta === ramo.id
-          return (
-            <li key={ramo.id} className={ab ? 'is-abierta' : ''}>
-              <button type="button" className="ng-receta__fila" aria-expanded={ab} onClick={() => { setAbierta(ab ? null : ramo.id); setError('') }}>
-                <span className="ng-receta__n">{ramo.nombre}</span>
-                <span className="ng-receta__l">{lineas.length ? lineas.map((l) => `${cant(l.cantidad)} × ${l.insumo ? nombreIns.get(l.insumo) ?? l.insumo : l.grupo}`).join(' · ') : <em>Sin receta</em>}</span>
-                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              </button>
-              {ab && (
-                <div className="ng-receta__ed">
-                  {lineas.map((l) => (
-                    <div key={l.id} className="ng-receta__linea">
-                      <span className="ng-mono">{cant(l.cantidad)} ×</span>
-                      <span>{l.insumo ? `${nombreIns.get(l.insumo) ?? l.insumo} (${l.insumo})` : `${l.grupo} del color del pedido`}</span>
-                      <button type="button" className="pn-link" onClick={async () => { await borrar(pedir, 'recetas', `id=eq.${l.id}`); await listo(`${ramo.nombre}: línea quitada`) }}>Quitar</button>
-                    </div>
-                  ))}
-                  <div className="ng-receta__nueva">
-                    <label className="ng-campo"><span>Cuántas</span><input type="number" inputMode="decimal" min={0.01} step="0.01" value={n} onChange={(e) => setN(e.target.value)} /></label>
-                    <label className="ng-campo"><span>Grupo</span>
-                      <select value={grupo} onChange={(e) => { setGrupo(e.target.value); setFijo('') }}>
-                        <option value="">Elige…</option>{grupos.map((g) => <option key={g} value={g}>{g}</option>)}
-                      </select>
-                    </label>
-                    <label className="ng-campo"><span>o código fijo</span>
-                      <select value={fijo} onChange={(e) => setFijo(e.target.value)}>
-                        <option value="">Según el color</option>
-                        {insumos.filter((i) => i.activo && (!grupo || i.grupo === grupo)).map((i) => <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>)}
-                      </select>
-                    </label>
-                    <button type="button" className="ik-btn ng-btn-s" onClick={() => agregar(ramo)}>Agregar</button>
-                  </div>
-                  {error && <p className="pn-error">{error}</p>}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  )
-}
-
 /* ------------------------------------------------------------------ editor de código */
-function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo: Partial<Insumo>; pedir: Comun['pedir']; cerrar: () => void; listo: (t: string) => Promise<void>; grupos: string[] }) {
+export function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo: Partial<Insumo>; pedir: Comun['pedir']; cerrar: () => void; listo: (t: string) => Promise<void>; grupos: string[] }) {
   const nuevo = !insumo.codigo
   const [f, setF] = useState({
     codigo: insumo.codigo ?? '', nombre: insumo.nombre ?? '', grupo: insumo.grupo ?? '', color: insumo.color ?? '', unidad: insumo.unidad ?? 'unidad',
-    minimo: String(insumo.minimo ?? 0), costo: String(insumo.costo ?? 0), principal: insumo.principal ?? false, activo: insumo.activo ?? true,
+    minimo: String(insumo.minimo ?? 0), por_paquete: String(insumo.por_paquete ?? 1), costo_paquete: String(insumo.costo_paquete ?? 0), principal: insumo.principal ?? false, activo: insumo.activo ?? true,
   })
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -348,7 +292,7 @@ function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo: Partia
     setOcupado(true)
     try {
       const fila = { codigo, nombre: f.nombre.trim(), grupo: f.grupo.trim(), color: f.color.trim(), unidad: f.unidad.trim() || 'unidad',
-        minimo: Number(f.minimo) || 0, costo: Number(f.costo) || 0, principal: f.principal, activo: f.activo }
+        minimo: Number(f.minimo) || 0, por_paquete: Number(f.por_paquete) > 0 ? Number(f.por_paquete) : 1, costo_paquete: Number(f.costo_paquete) || 0, principal: f.principal, activo: f.activo }
       await guardar(pedir, 'insumos', fila, nuevo ? undefined : `codigo=eq.${encodeURIComponent(insumo.codigo!)}`)
       await listo(nuevo ? `Código ${codigo} creado` : `${codigo} guardado`)
       cerrar()
@@ -376,15 +320,26 @@ function EditorInsumo({ insumo, pedir, cerrar, listo, grupos }: { insumo: Partia
               <input value={f.codigo} maxLength={16} onChange={(e) => pon('codigo', e.target.value.toUpperCase())} placeholder={sugerido() || 'ROS-ROJ'} autoCapitalize="characters" />
             </label>
           </div>
-          <div className="ng-tres">
-            <label className="ng-campo"><span>Unidad</span><input value={f.unidad} maxLength={20} onChange={(e) => pon('unidad', e.target.value)} /></label>
-            <label className="ng-campo"><span>Avisar con</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.minimo} onChange={(e) => pon('minimo', e.target.value)} /></label>
-            <label className="ng-campo"><span>Costo c/u $</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.costo} onChange={(e) => pon('costo', e.target.value)} /></label>
+          <div className="ng-dos">
+            <label className="ng-campo"><span>Se cuenta por</span><input value={f.unidad} maxLength={20} onChange={(e) => pon('unidad', e.target.value)} placeholder="unidad, pliego, vara…" /></label>
+            <label className="ng-campo"><span>Avisar con ({unidades(f.unidad, 2)})</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.minimo} onChange={(e) => pon('minimo', e.target.value)} /></label>
           </div>
           <div className="pn-editor__checks">
             <label className="pn-check"><input type="checkbox" checked={f.principal} onChange={(e) => pon('principal', e.target.checked)} /> Usar si el pedido no dice color</label>
             <label className="pn-check"><input type="checkbox" checked={f.activo} onChange={(e) => pon('activo', e.target.checked)} /> Activo</label>
           </div>
+        </fieldset>
+        <fieldset className="ng-grupo">
+          <legend>Paquete y costo</legend>
+          <div className="ng-dos">
+            <label className="ng-campo"><span>El paquete trae</span><input type="number" inputMode="decimal" min={1} step="1" value={f.por_paquete} onChange={(e) => pon('por_paquete', e.target.value)} /></label>
+            <label className="ng-campo"><span>Precio del paquete $</span><input type="number" inputMode="decimal" min={0} step="0.01" value={f.costo_paquete} onChange={(e) => pon('costo_paquete', e.target.value)} /></label>
+          </div>
+          <p className="pn-nota ng-nota-0">
+            {Number(f.costo_paquete) > 0
+              ? <>Cada {(f.unidad || 'unidad').trim()} cuesta <b>{usd4((Number(f.costo_paquete) || 0) / (Number(f.por_paquete) > 0 ? Number(f.por_paquete) : 1))}</b>{Number(f.por_paquete) > 1 ? ` (${usd(Number(f.costo_paquete))} ÷ ${cant(Number(f.por_paquete))})` : ''}.</>
+              : 'Si no viene en paquetes, deja 1 y escribe el precio de una unidad.'}
+          </p>
         </fieldset>
         {error && <p className="pn-error" role="alert">{error}</p>}
         <footer className="ng-lado__pie">

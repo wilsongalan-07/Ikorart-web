@@ -5,7 +5,7 @@
 --
 -- Qué hay aquí:
 --   pedidos        cada venta: cliente, ramo, entrega, pago, fechas y estado (la «hoja» principal del panel)
---   insumos        cada flor o material con su código (ROS-ROJ = rosa roja…), mínimo y costo
+--   insumos        cada flor o material con su código (ROS-ROJ = rosa roja…), mínimo, paquete y costo
 --   recetas        qué lleva cada ramo (Granate = 6 rosas): al pagarse un pedido se descuenta del inventario
 --   movimientos    entradas y salidas del inventario (compras, ventas, mermas, ajustes)
 --   cuentas        dónde está el dinero (Pago Móvil, Zelle, Binance, efectivo) con su saldo inicial
@@ -99,11 +99,31 @@ create table if not exists public.insumos (
   color text not null default '' check (char_length(color) <= 30),
   unidad text not null default 'unidad' check (char_length(unidad) <= 20),
   minimo numeric(10, 2) not null default 0 check (minimo >= 0),
-  costo numeric(10, 2) not null default 0 check (costo >= 0),                 -- costo por unidad en $
+  costo numeric(12, 4) not null default 0 check (costo >= 0),                 -- costo por unidad en $ (lo calcula la base)
   principal boolean not null default false,                                    -- el que se usa si no hay color
   activo boolean not null default true,
   creado timestamptz not null default now()
 );
+
+-- Paquetes: la flor llega en paquetes (la rosa trae 24) y se cuenta por unidades. Se guarda el precio del
+-- paquete y la base calcula sola el costo de cada unidad (13 $ / 24 = 0,5417 $ por rosa). El stock y las
+-- recetas siguen en unidades; el panel las muestra como «1 paquete + 6».
+drop view if exists public.inventario;
+alter table public.insumos add column if not exists por_paquete numeric(10, 2) not null default 1 check (por_paquete > 0 and por_paquete < 100000);
+alter table public.insumos add column if not exists costo_paquete numeric(10, 2) not null default 0 check (costo_paquete >= 0 and costo_paquete < 1000000);
+alter table public.insumos alter column costo type numeric(12, 4);
+-- los que ya tenían costo por unidad pasan a tener precio de paquete (paquete de 1)
+update public.insumos set costo_paquete = round(costo * por_paquete, 2) where costo_paquete = 0 and costo > 0;
+
+create or replace function public.insumos_costo() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  new.costo := round(new.costo_paquete / new.por_paquete, 4);
+  return new;
+end $$;
+drop trigger if exists insumos_costo on public.insumos;
+create trigger insumos_costo before insert or update on public.insumos
+  for each row execute function public.insumos_costo();
 
 create table if not exists public.recetas (
   id bigint generated always as identity primary key,
@@ -122,11 +142,13 @@ create table if not exists public.movimientos (
   motivo text not null check (motivo in ('inicial', 'compra', 'venta', 'devolucion', 'merma', 'ajuste')),
   pedido_id bigint,                                                             -- venta o devolución de un pedido
   gasto_id bigint,
-  costo_unit numeric(10, 2),
+  costo_unit numeric(12, 4),
   nota text not null default '' check (char_length(nota) <= 200)
 );
 create index if not exists movimientos_insumo on public.movimientos (insumo, fecha desc);
 create index if not exists movimientos_pedido on public.movimientos (pedido_id) where pedido_id is not null;
+
+alter table public.movimientos alter column costo_unit type numeric(12, 4);
 
 create or replace view public.inventario with (security_invoker = true) as
   select i.*, coalesce(sum(m.cantidad), 0)::numeric(12, 2) as stock,
@@ -464,6 +486,15 @@ insert into public.insumos (codigo, nombre, grupo, color, principal) values
   ('LIR-BLA', 'Lirio blanco', 'Lirio', 'blanco', false)
 on conflict (codigo) do nothing;
 
+-- materiales con su paquete y precio (se editan después en Panel → Negocio → Costos)
+insert into public.insumos (codigo, nombre, grupo, color, unidad, por_paquete, costo_paquete, principal) values
+  ('PAP-COR', 'Papel coreano', 'Papel', '', 'pliego', 20, 3.5, true),
+  ('RUS-VER', 'Rusco', 'Follaje', 'verde', 'vara', 16, 7, true)
+on conflict (codigo) do nothing;
+-- la rosa llega en paquetes de 24 a 13 $ (solo si aún no se le puso paquete ni precio)
+update public.insumos set por_paquete = 24, costo_paquete = 13
+where grupo = 'Rosa' and por_paquete = 1 and costo_paquete = 0;
+
 insert into public.recetas (ramo_id, grupo, cantidad)
 select v.ramo, v.grupo, v.n from (values
   ('terciopelo', 'Rosa', 1), ('dicha', 'Gerbera', 1), ('sol-de-oro', 'Girasol', 1), ('brindis', 'Rosa', 3),
@@ -471,6 +502,13 @@ select v.ramo, v.grupo, v.n from (values
   ('aurea', 'Girasol', 5), ('jubilo', 'Gerbera', 5), ('vendimia', 'Rosa', 12), ('vendimia', 'Girasol', 3),
   ('duquesa', 'Rosa', 24), ('gran-jubilo', 'Gerbera', 10), ('lis-imperial', 'Lirio', 4), ('majestad', 'Rosa', 50)
 ) as v(ramo, grupo, n)
+where not exists (select 1 from public.recetas r where r.ramo_id = v.ramo and r.grupo = v.grupo);
+
+-- Granate: además de las 6 rosas, 3 pliegos de papel coreano y 8 varas de rusco
+insert into public.recetas (ramo_id, grupo, insumo, cantidad)
+select v.ramo, v.grupo, v.ins, v.n from (values
+  ('granate', 'Papel', 'PAP-COR', 3), ('granate', 'Follaje', 'RUS-VER', 8)
+) as v(ramo, grupo, ins, n)
 where not exists (select 1 from public.recetas r where r.ramo_id = v.ramo and r.grupo = v.grupo);
 
 -- ============================================================ seguridad

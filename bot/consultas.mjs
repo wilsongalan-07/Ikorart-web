@@ -254,7 +254,7 @@ async function visitas(c, { db }) {
 }
 
 async function inventario(c, { db }) {
-  const filas = await db('inventario?select=codigo,nombre,grupo,color,unidad,minimo,stock,valor&activo=eq.true&order=grupo.asc,nombre.asc&limit=1000')
+  const filas = await db('inventario?select=*&activo=eq.true&order=grupo.asc,nombre.asc&limit=1000')
   if (!filas?.length) return '🌱 El inventario está vacío. Carga las flores en el panel → *Negocio → Inventario*.'
   // «¿cuántas rosas hay?» → solo ese grupo
   const palabras = c.texto.split(' ').filter((w) => w.length > 2)
@@ -273,6 +273,13 @@ async function inventario(c, { db }) {
   const nom = (f) => (repetidos.has(f.nombre) ? `${f.nombre} _(${f.codigo})_` : f.nombre)
   const pos = (f) => Math.max(0, Number(f.stock))
   const negativos = lista.filter((f) => Number(f.stock) < 0)
+  // la rosa llega en paquetes de 24: «30» también se muestra como «1 paq + 6»
+  const paq = (f) => {
+    const p = Number(f.por_paquete || 1), n = pos(f)
+    if (p <= 1 || n < p) return ''
+    const enteros = Math.floor(n / p), resto = Math.round((n - enteros * p) * 100) / 100
+    return ` _(${enteros} paq${resto ? ` + ${ent(resto)}` : ''})_`
+  }
   return junto([
     `*🌹 Inventario${elegidos.length ? ` · ${elegidos.join(', ')}` : ''}*`,
     `_${diaCorto(hoy())}_`,
@@ -283,7 +290,7 @@ async function inventario(c, { db }) {
     '',
     ...[...porGrupo].flatMap(([g, fs]) => [
       `*${g}* · ${ent(fs.reduce((a, f) => a + pos(f), 0))}`,
-      ...fs.map((f) => `${estado(f)} ${nom(f)}: ${ent(pos(f))}${unidad(f)}`),
+      ...fs.map((f) => `${estado(f)} ${nom(f)}: ${ent(pos(f))}${unidad(f)}${paq(f)}`),
       '',
     ]),
     `💼 Valor en stock: *${usd(valor)}* _(a costo)_`,

@@ -19,6 +19,8 @@ export type Pedido = {
 export type Insumo = {
   codigo: string; nombre: string; grupo: string; color: string; unidad: string
   minimo: number; costo: number; principal: boolean; activo: boolean
+  /** cuántas unidades trae un paquete (la rosa: 24) y lo que cuesta el paquete; costo = costo_paquete / por_paquete */
+  por_paquete: number; costo_paquete: number
   stock: number; valor: number; ultimo_movimiento: string | null
 }
 export type Receta = { id: number; ramo_id: string; grupo: string; insumo: string | null; cantidad: number }
@@ -77,6 +79,21 @@ export const usd = (n: number) => `${signo(n)}$${Math.abs(Number(n || 0)).toLoca
 export const usd0 = (n: number) => `${signo(n)}$${Math.abs(Math.round(Number(n || 0))).toLocaleString('es-VE')}`
 export const bs = (n: number) => `${signo(n)}Bs ${Math.abs(Number(n || 0)).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 export const cant = (n: number) => Number(n || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 })
+/** $0,5417: costo de una unidad, con 4 decimales si hace falta. */
+export const usd4 = (n: number) => `${signo(n)}$${Math.abs(Number(n || 0)).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+/** Plural sencillo de la unidad: pliego → pliegos, unidad → unidades. */
+export const unidades = (u: string, n: number) => {
+  const t = (u || 'unidad').trim()
+  if (Math.abs(n) === 1 || /s$/i.test(t)) return t
+  return /[aeiouáéíóú]$/i.test(t) ? `${t}s` : `${t}es`
+}
+/** 30 rosas con paquetes de 24 → «1 paq + 6». Vacío si no hay paquetes o no llega a uno. */
+export const enPaquetes = (n: number, porPaquete: number) => {
+  if (!(porPaquete > 1) || n < porPaquete) return ''
+  const p = Math.floor(n / porPaquete)
+  const resto = Math.round((n - p * porPaquete) * 100) / 100
+  return `${p} paq${resto ? ` + ${cant(resto)}` : ''}`
+}
 export const pct = (n: number) => `${(n * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })} %`
 /** Día (AAAA-MM-DD) en hora de Venezuela. */
 export const diaDe = (iso: string | Date) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ })
@@ -142,7 +159,8 @@ export async function cargarTodo(pedir: Pedir): Promise<Datos> {
     xs.map((x) => { const y: Record<string, unknown> = { ...x }; for (const c of campos) if (y[c] != null) y[c] = Number(y[c]); return y as T })
   return {
     pedidos: n(pedidos, ['precio', 'descuento', 'delivery_cobrado', 'delivery_pagado', 'total', 'monto_bs', 'tasa', 'cantidad']),
-    insumos: n(insumos, ['minimo', 'costo', 'stock', 'valor']),
+    insumos: n<Insumo>(insumos, ['minimo', 'costo', 'stock', 'valor', 'por_paquete', 'costo_paquete'])
+      .map((i) => ({ ...i, por_paquete: i.por_paquete || 1, costo_paquete: i.costo_paquete ?? 0 })),
     recetas: n(recetas, ['cantidad']),
     movimientos: n(movimientos, ['cantidad', 'costo_unit']),
     cuentas: n(cuentas, ['saldo_inicial']),
