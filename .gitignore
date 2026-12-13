@@ -27,3 +27,8 @@ dist-ssr
 __pycache__
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Herramientas locales del asistente (no son parte de la web)
+.agents/
+.claude/
+skills-lock.json
