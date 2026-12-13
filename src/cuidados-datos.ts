@@ -9,10 +9,13 @@ export const PASOS: { t: string; d: string }[] = [
   { t: 'Retira lo marchito', d: 'Quita las flores y los pétalos que se marchiten para que el resto del ramo dure más.' },
 ]
 
-export const FLORES: { n: string; dura: string; tips: string[] }[] = [
+/** min y max: días que suele durar en el florero (para la gráfica de la página de Cuidados). */
+export const FLORES: { n: string; dura: string; min: number; max: number; tips: string[] }[] = [
   {
     n: 'Rosas',
     dura: '5 a 7 días',
+    min: 5,
+    max: 7,
     tips: [
       'Si una rosa se dobla del cuello, vuelve a cortar el tallo y déjala unas horas en agua fresca: suele enderezarse.',
       'Los pétalos de afuera más maltratados son de protección; puedes quitarlos con cuidado.',
@@ -21,6 +24,8 @@ export const FLORES: { n: string; dura: string; tips: string[] }[] = [
   {
     n: 'Girasoles',
     dura: '6 a 10 días',
+    min: 6,
+    max: 10,
     tips: [
       'Beben mucha agua: usa un florero alto y revisa el nivel todos los días.',
       'Sus cabezas pesan; un florero firme y de boca estrecha los mantiene derechos.',
@@ -29,6 +34,8 @@ export const FLORES: { n: string; dura: string; tips: string[] }[] = [
   {
     n: 'Gerberas',
     dura: '4 a 7 días',
+    min: 4,
+    max: 7,
     tips: [
       'Prefieren poca agua, unos 5 cm: sus tallos se ablandan si quedan muy sumergidos.',
       'Haz el corte limpio y apóyalas en un florero que sostenga la flor.',
@@ -37,6 +44,8 @@ export const FLORES: { n: string; dura: string; tips: string[] }[] = [
   {
     n: 'Lirios',
     dura: '7 a 14 días',
+    min: 7,
+    max: 14,
     tips: [
       'Los botones se abren con los días. Al abrir, retira las anteras (el polen naranja) para que no manchen.',
       'Si el polen mancha la ropa, no frotes: levántalo con cinta adhesiva.',

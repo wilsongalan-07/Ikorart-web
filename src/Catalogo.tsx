@@ -99,6 +99,70 @@ function Encargos() {
     </section>
   )
 }
+/* ------------------------------------------------- arrastrar para cerrar */
+function useArrastre(ref: React.RefObject<HTMLDialogElement | null>) {
+  const estado = useRef({ y0: 0, t0: 0, dy: 0, id: -1, activo: false, movido: false })
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    const mover = (e: PointerEvent) => {
+      const s = estado.current
+      if (!s.activo || e.pointerId !== s.id) return
+      const dy = e.clientY - s.y0
+      if (!s.movido) {
+        if (Math.abs(dy) < 6) return
+        if (dy < 0 && d.scrollTop > 0) { s.activo = false; return }
+        s.movido = true
+        d.classList.add('is-arrastrando')
+      }
+      s.dy = dy > 0 ? dy : -Math.pow(-dy, 0.6) // hacia arriba, con resistencia
+      d.style.transform = `translateY(${s.dy}px)`
+      if (e.cancelable) e.preventDefault()
+    }
+    const soltar = (e: PointerEvent) => {
+      const s = estado.current
+      if (!s.activo || e.pointerId !== s.id) return
+      s.activo = false
+      if (!s.movido) return
+      d.classList.remove('is-arrastrando')
+      const v = s.dy / Math.max(1, performance.now() - s.t0)
+      if (s.dy > 130 || v > 0.5) {
+        d.style.transition = 'transform 0.22s cubic-bezier(0.32, 0.72, 0, 1)'
+        d.style.transform = 'translateY(100%)'
+        window.setTimeout(() => { d.close(); d.style.transition = ''; d.style.transform = '' }, 220)
+      } else {
+        d.style.transition = 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)'
+        d.style.transform = ''
+        window.setTimeout(() => { d.style.transition = '' }, 300)
+      }
+    }
+    // también se arrastra desde el contenido cuando la ficha está arriba del todo (solo con el dedo)
+    const desdeContenido = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || d.scrollTop > 0 || !matchMedia('(max-width: 700px)').matches) return
+      if ((e.target as HTMLElement).closest('input, textarea, select, .ik-zonas')) return
+      empezar(e)
+    }
+    const empezar = (e: PointerEvent) => {
+      const s = estado.current
+      if (s.activo) return // un solo dedo
+      Object.assign(s, { y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId, activo: true, movido: false })
+    }
+    d.addEventListener('pointerdown', desdeContenido)
+    window.addEventListener('pointermove', mover, { passive: false })
+    window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', soltar)
+    fnEmpezar.current = empezar
+    return () => {
+      d.removeEventListener('pointerdown', desdeContenido)
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', soltar)
+    }
+  }, [ref])
+  const fnEmpezar = useRef<(e: PointerEvent) => void>(() => {})
+  return { empezar: (e: React.PointerEvent) => { if (matchMedia('(max-width: 700px)').matches) fnEmpezar.current(e.nativeEvent) } }
+}
+
 /* ------------------------------------------------------- ficha del ramo */
 function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }) {
   const { tasa } = useTasa()
@@ -137,6 +201,9 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
   }, [ramo?.id])
   // si el panel cambió el ramo (precio, agotado) mientras la ficha está abierta, se actualiza
   useEffect(() => { if (ramo) setShown(ramo) }, [ramo])
+
+  // en el teléfono la ficha se cierra arrastrándola hacia abajo: sigue al dedo y decide por distancia o velocidad
+  const arrastre = useArrastre(ref)
 
   const [compartido, setCompartido] = useState(false)
   const compartir = async () => {
@@ -189,22 +256,29 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
     >
       {shown && (
         <form className="ik-ficha__in" onSubmit={pedir}>
-          <FotoRamo r={shown} className="ik-ficha__img" eager />
-          <div className="ik-ficha__body">
-            <button type="button" className="ik-ficha__x" onClick={onClose} aria-label="Cerrar">
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
-            </button>
+          <div className="ik-ficha__asa" onPointerDown={arrastre.empezar} aria-hidden="true"><span /></div>
+          <button type="button" className="ik-ficha__x" onClick={onClose} aria-label="Cerrar">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
+          </button>
+          <header className="ik-ficha__cabeza">
+            <div className="ik-ficha__ventana"><FotoRamo r={shown} className="ik-ficha__img" eager /></div>
             <h2 id="ficha-t">{shown.nombre}</h2>
-            <button type="button" className="ik-ficha__share" onClick={compartir}>
-              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.6l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.3M9 11.4l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.7" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
-              <span aria-live="polite">{compartido ? 'Enlace copiado' : 'Compartir este ramo'}</span>
-            </button>
             <p className="ik-ficha__k">{shown.flores}</p>
             <p className="ik-ficha__desc">{shown.descripcion}</p>
             <div className="ik-ficha__price">
               <p>{precio(shown.precio)}</p>
               <EnBs usd={shown.precio} className="ik-ficha__bs" conFecha />
             </div>
+            <button type="button" className="ik-ficha__share" onClick={compartir}>
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.6l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.3M9 11.4l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.7" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
+              <span aria-live="polite">{compartido ? 'Enlace copiado' : 'Compartir este ramo'}</span>
+            </button>
+          </header>
+          <div className="ik-ficha__body">
+            {shown.disponible === false && (
+              <p className="ik-aviso ik-aviso--agotado">Este ramo está agotado por ahora. Escríbenos y te decimos cuándo vuelve o te proponemos uno parecido.</p>
+            )}
+            <Entrega value={entrega} onChange={setEntrega} />
             <div className="ik-ficha__fields">
               <label>
                 <span>Fecha de entrega <i>(opcional)</i></span>
@@ -215,15 +289,11 @@ function FichaRamo({ ramo, onClose }: { ramo: Ramo | null; onClose: () => void }
                 <input value={color} onChange={(e) => setColor(e.target.value)} placeholder="ej. rojo" maxLength={40} />
               </label>
             </div>
-            {shown.disponible === false && (
-              <p className="ik-aviso ik-aviso--agotado">Este ramo está agotado por ahora. Escríbenos y te decimos cuándo vuelve o te proponemos uno parecido.</p>
-            )}
             <p className="ik-aviso">{AVISO_ANTICIPACION} Horario: {horarioTexto}</p>
             <Tarjeta value={tarjeta} onChange={setTarjeta} />
-            <Entrega value={entrega} onChange={setEntrega} />
             <Total base={shown.precio} entrega={entrega} />
-            <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide">
-              Pedir ahora por WhatsApp <Flecha />
+            <button type="submit" className="ik-btn ik-btn--solid ik-btn--wide ik-btn--oro">
+              Pedir por WhatsApp <Flecha />
             </button>
             <p className="ik-ficha__hint">
               Te confirmamos disponibilidad y forma de pago por WhatsApp. <a href={urlDe('pagos')}>Ver formas de pago</a>

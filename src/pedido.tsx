@@ -1,5 +1,7 @@
 /** Piezas del pedido que comparten el catálogo y la página de pagos: tasa, calculadora, entrega, total y tarjeta. */
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import dorso from './assets/tarjeta-dorso.webp'
+import frenteImg from './assets/tarjeta-frente.webp'
 import { ZONAS, precio } from './ikorart.config'
 import { Flecha } from './comun'
 import { aBs, fechaTasa, formatoBs, formatoNum, formatoTasa, useTasa } from './tasa'
@@ -211,21 +213,94 @@ export function Total({ base, entrega, metodo }: { base: number | null; entrega:
 }
 
 /* ------------------------------------------------- tarjeta de dedicatoria */
-const MAX_TARJETA = 200
+/* La tarjeta impresa mide 9 × 5 cm: el texto va en el recuadro blanco, sobre el isotipo.
+   Con 120 caracteres en una sola línea de texto, cabe siempre en tres o cuatro renglones legibles. */
+export const MAX_TARJETA = 120
+
+/** Ajusta el tamaño de la letra para que el mensaje llene el recuadro sin salirse. */
+function useAjuste(texto: string) {
+  const caja = useRef<HTMLDivElement>(null)
+  const linea = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const c = caja.current, p = linea.current
+    if (!c || !p) return
+    const ajustar = () => {
+      const ancho = c.clientWidth
+      if (!ancho) return
+      let t = ancho * 0.13 // letra grande para mensajes cortos
+      const min = ancho * 0.048
+      p.style.fontSize = `${t}px`
+      while (t > min && (p.scrollHeight > c.clientHeight || p.scrollWidth > c.clientWidth)) {
+        t -= 0.5
+        p.style.fontSize = `${t}px`
+      }
+    }
+    ajustar()
+    const ro = new ResizeObserver(ajustar)
+    ro.observe(c)
+    document.fonts?.ready.then(ajustar)
+    return () => ro.disconnect()
+  }, [texto])
+  return { caja, linea }
+}
+
+function VistaTarjeta({ texto }: { texto: string }) {
+  const [frente, setFrente] = useState(false)
+  const vacio = !texto.trim()
+  const { caja, linea } = useAjuste(vacio ? 'x' : texto)
+  // al escribir, la tarjeta vuelve a mostrar la dedicatoria
+  useEffect(() => { setFrente(false) }, [texto])
+  return (
+    <figure className="ik-tj" aria-label="Vista previa de la tarjeta de 9 × 5 cm">
+      <div className="ik-tj__escena">
+        <div className={`ik-tj__carta${frente ? ' is-frente' : ''}`}>
+          <div className="ik-tj__cara ik-tj__dorso" aria-hidden={frente}>
+            <img src={dorso} alt="" width={1260} height={720} decoding="async" />
+            <div className="ik-tj__caja" ref={caja}>
+              <p ref={linea} className={vacio ? 'is-vacio' : undefined}>
+                {vacio ? 'Tu dedicatoria aparecerá aquí' : texto.trim()}
+              </p>
+            </div>
+            <span className="ik-tj__brillo" aria-hidden="true" />
+          </div>
+          <div className="ik-tj__cara ik-tj__frente" aria-hidden={!frente}>
+            <img src={frenteImg} alt="Frente de la tarjeta de Ikorart" width={1260} height={720} decoding="async" />
+            <span className="ik-tj__brillo" aria-hidden="true" />
+          </div>
+        </div>
+      </div>
+      <figcaption className="ik-tj__pie">
+        <span>Tarjeta impresa de 9 × 5 cm</span>
+        <button type="button" className="ik-link" onClick={() => setFrente((f) => !f)} aria-pressed={frente}>
+          {frente ? 'Ver la dedicatoria' : 'Ver el frente'}
+        </button>
+      </figcaption>
+    </figure>
+  )
+}
 
 export function Tarjeta({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const quedan = MAX_TARJETA - value.length
   return (
-    <label className="ik-tarjeta">
-      <span>Mensaje para la tarjeta <i>(opcional)</i></span>
-      <textarea
-        rows={3}
-        maxLength={MAX_TARJETA}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="ej. Feliz aniversario, mi amor. Gracias por cada día."
-      />
-      <small aria-live="polite">{value.length}/{MAX_TARJETA} · lo incluimos en la tarjeta del ramo</small>
-    </label>
+    <div className="ik-tarjeta">
+      <VistaTarjeta texto={value} />
+      <label>
+        <span>Mensaje para la tarjeta <i>(opcional)</i></span>
+        <textarea
+          rows={3}
+          maxLength={MAX_TARJETA}
+          value={value}
+          // la tarjeta es un solo párrafo: los saltos de línea se vuelven espacios
+          onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, ' ').slice(0, MAX_TARJETA))}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
+          placeholder="ej. Feliz aniversario, mi amor. Gracias por cada día."
+          enterKeyHint="done"
+        />
+      </label>
+      <small aria-live="polite" className={quedan <= 15 ? 'is-poco' : undefined}>
+        {value.length}/{MAX_TARJETA} · {quedan <= 0 ? 'la tarjeta está llena' : quedan <= 15 ? `quedan ${quedan} caracteres` : 'lo incluimos en la tarjeta del ramo'}
+      </small>
+    </div>
   )
 }
 export const lineaTarjeta = (t: string) => (t.trim() ? `Tarjeta de dedicatoria: “${t.trim().replace(/\s+/g, ' ')}”` : '')

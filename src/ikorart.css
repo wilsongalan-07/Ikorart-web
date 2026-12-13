@@ -918,16 +918,50 @@ a:hover > .ik-red { opacity: 1; transform: translateY(-1px); }
 /* aviso de anticipación y tarjeta de dedicatoria */
 .ik-aviso { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ik-champ); }
 small.ik-aviso { font-size: 12.5px; }
-.ik-tarjeta { display: grid; gap: 6px; min-width: 0; padding: 16px 18px 14px; border: 1px solid var(--ik-line); border-radius: 16px; background: rgba(54, 0, 22, 0.45); }
-.ik-tarjeta > span { font: 500 11px/1.3 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--rs-cream-soft); }
-.ik-tarjeta > span i { font-style: normal; text-transform: none; letter-spacing: 0.02em; opacity: 0.75; }
+.ik-tarjeta { display: grid; gap: 10px; min-width: 0; padding: 18px 18px 14px; border: 1px solid var(--ik-line); border-radius: 16px; background: rgba(54, 0, 22, 0.45); }
+.ik-tarjeta label { display: grid; gap: 6px; }
+.ik-tarjeta label > span { font: 500 11px/1.3 var(--rs-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--rs-cream-soft); }
+.ik-tarjeta label > span i { font-style: normal; text-transform: none; letter-spacing: 0.02em; opacity: 0.75; }
 .ik-tarjeta textarea {
-  width: 100%; min-width: 0; resize: vertical; padding: 6px 0; border: 0; border-radius: 0;
+  width: 100%; min-width: 0; resize: none; padding: 6px 0; border: 0; border-bottom: 1px solid var(--ik-line-2); border-radius: 0;
   background: transparent; color: var(--rs-cream); font: italic 400 20px/1.35 var(--rs-serif); outline: none;
 }
+.ik-tarjeta textarea:focus { border-bottom-color: var(--ik-champ); }
 .ik-tarjeta textarea::placeholder { color: rgba(248, 230, 210, 0.58); }
 .ik-tarjeta:focus-within { border-color: rgba(230, 207, 160, 0.6); }
-.ik-tarjeta small { font-size: 12px; color: var(--rs-cream-soft); }
+.ik-tarjeta small { font-size: 12px; color: var(--rs-cream-soft); font-variant-numeric: tabular-nums; transition: color 0.25s ease; }
+.ik-tarjeta small.is-poco { color: var(--ik-champ); }
+
+/* vista previa: la tarjeta real de 9 × 5 cm, con su frente y su dedicatoria */
+.ik-tj { margin: 0 0 4px; display: grid; gap: 12px; }
+.ik-tj__escena { perspective: 1400px; padding: 6px 4px 10px; }
+.ik-tj__carta {
+  position: relative; aspect-ratio: 1260 / 720; transform-style: preserve-3d;
+  transform: rotate(-1.4deg); transition: transform 0.8s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.ik-tj__carta.is-frente { transform: rotate(1.2deg) rotateY(180deg); }
+.ik-tj__cara { position: absolute; inset: 0; border-radius: 3.2% / 5.6%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #360016;
+  box-shadow: 0 0 0 1px rgba(230, 207, 160, 0.35), 0 18px 30px -10px rgba(8, 0, 3, 0.7), 0 2px 4px rgba(8, 0, 3, 0.45); }
+.ik-tj__frente { transform: rotateY(180deg); }
+.ik-tj__cara img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* el recuadro blanco de la tarjeta: el texto queda sobre el isotipo */
+.ik-tj__caja { position: absolute; left: 8.5%; right: 8.5%; top: 10%; height: 59%; display: grid; place-items: center; overflow: hidden; container-type: inline-size; }
+.ik-tj__caja p {
+  margin: 0; max-width: 100%; text-align: center; color: #360016; overflow-wrap: anywhere;
+  font-family: 'Great Vibes', var(--rs-serif); font-weight: 400; line-height: 1.18;
+  animation: ik-tj-tinta 0.35s ease;
+}
+.ik-tj__caja p.is-vacio { color: rgba(54, 0, 22, 0.32); }
+@keyframes ik-tj-tinta { from { opacity: 0.6; } }
+/* papel: un brillo suave que cruza al girar */
+.ik-tj__brillo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.16) 45%, transparent 60%); background-size: 260% 100%; background-position: 100% 0; transition: background-position 0.9s cubic-bezier(0.32, 0.72, 0, 1); }
+.ik-tj__carta.is-frente .ik-tj__brillo { background-position: 0 0; }
+.ik-tj__pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font-size: 12px; color: var(--rs-cream-soft); letter-spacing: 0.04em; }
+.ik-tj__pie .ik-link { min-height: 32px; }
+@media (prefers-reduced-motion: reduce) {
+  .ik-tj__carta, .ik-tj__brillo { transition: none; }
+  .ik-tj__caja p { animation: none; }
+}
 
 /* preguntas frecuentes */
 .ik-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 40px clamp(32px, 6vw, 96px); align-items: start; }
@@ -1615,3 +1649,116 @@ small.ik-aviso { font-size: 12.5px; }
   .fc-cifras dt { letter-spacing: 0.08em; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .fc-lugar.is-crecida img { animation: none; } .fc-aro__p { transition: none; } }
+
+/* ===================================================== panel de pedido (ficha) */
+/* Una sola columna: vitrina en arco, nombre y precio al centro, y el pedido debajo.
+   En el teléfono es una hoja que sube desde abajo y se cierra arrastrándola. */
+.ik-ficha {
+  width: min(560px, calc(100vw - 40px));
+  max-height: min(860px, calc(100dvh - 40px));
+  border-radius: 28px;
+  border: 1px solid rgba(230, 207, 160, 0.22);
+  background:
+    radial-gradient(120% 50% at 50% 0%, rgba(122, 24, 56, 0.35), transparent 70%),
+    linear-gradient(180deg, #3a0619, var(--ik-noir) 340px);
+  scrollbar-width: thin;
+}
+.ik-ficha.is-arrastrando { transition: none; user-select: none; }
+.ik-ficha__in { display: block; position: relative; min-height: 0; }
+.ik-ficha__asa { display: none; }
+.ik-ficha__x { position: absolute; top: 16px; right: 16px; z-index: 2; background: rgba(31, 0, 12, 0.55); }
+.ik-ficha__cabeza { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 34px clamp(22px, 6vw, 44px) 22px; }
+.ik-ficha__ventana {
+  position: relative; width: min(64%, 300px); aspect-ratio: 4 / 5; margin-bottom: 10px;
+  border-radius: 50% 50% 6px 6px / 40% 40% 6px 6px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(230, 207, 160, 0.55), 0 0 0 6px var(--ik-noir), 0 0 0 7px rgba(230, 207, 160, 0.28), 0 24px 40px -18px rgba(0, 0, 0, 0.7);
+}
+.ik-ficha .ik-ficha__ventana .ik-ficha__img { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; object-fit: cover; }
+.ik-ficha .ik-ficha__ventana .ik-ph { min-height: 0; height: 100%; }
+.ik-ficha h2 { margin: 0; font: 400 clamp(40px, 10vw, 54px)/1 var(--rs-serif); letter-spacing: -0.01em; }
+.ik-ficha__k { letter-spacing: 0.22em; }
+.ik-ficha__desc { max-width: 36ch; }
+.ik-ficha__price { flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 0; border: 0; }
+.ik-ficha__price > p:first-child { font-size: 48px; }
+.ik-ficha__share { justify-self: center; }
+.ik-ficha__body { display: grid; gap: 18px; padding: 24px clamp(22px, 6vw, 44px) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ik-line); }
+.ik-ficha .ik-entrega { margin-top: 0; }
+/* pick-up o delivery: dos placas para elegir */
+.ik-ficha .ik-tabs--2 { gap: 10px; border: 0; }
+.ik-ficha .ik-tabs--2 .ik-tab {
+  display: grid; gap: 8px; justify-items: start; text-align: left; min-height: 74px; padding: 14px 16px;
+  border: 1px solid var(--ik-line-2); border-radius: 14px; background: rgba(31, 0, 12, 0.35);
+  transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ik-ficha .ik-tabs--2 .ik-tab::after { display: none; }
+.ik-ficha .ik-tabs--2 .ik-tab:active { transform: scale(0.97); }
+.ik-ficha .ik-tabs--2 .ik-tab__n { font-size: 24px; }
+.ik-ficha .ik-tabs--2 .ik-tab[aria-checked='true'] { border-color: var(--ik-champ); background: rgba(122, 24, 56, 0.4); box-shadow: inset 0 0 0 1px var(--ik-champ); }
+/* campos en caja */
+.ik-ficha .ik-ficha__fields { margin: 0; }
+.ik-ficha .ik-ficha__fields input, .ik-ficha .ik-entrega__buscar input, .ik-ficha .ik-entrega__dir textarea {
+  min-height: 50px; padding: 12px 14px; border: 1px solid var(--ik-line-2); border-radius: 12px; background: rgba(20, 2, 10, 0.5);
+  transition: border-color 0.2s ease;
+}
+.ik-ficha .ik-ficha__fields input:focus, .ik-ficha .ik-entrega__buscar input:focus, .ik-ficha .ik-entrega__dir textarea:focus { border-color: var(--ik-champ); }
+.ik-ficha .ik-ficha__fields input[type='date'] { color-scheme: dark; }
+.ik-ficha .ik-total { padding-top: 18px; }
+/* botón dorado */
+.ik-btn--oro {
+  min-height: 56px; border: 0; border-radius: 16px; color: var(--ik-noir);
+  background: linear-gradient(100deg, #b89a64, #e6cfa0 38%, #fff2d4 52%, #e6cfa0 66%, #b08f58);
+  background-size: 200% 100%; background-position: 30% 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 12px 24px -12px rgba(230, 207, 160, 0.45);
+  transition: background-position 0.6s cubic-bezier(0.23, 1, 0.32, 1), transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ik-btn--oro:hover { background: linear-gradient(100deg, #b89a64, #e6cfa0 38%, #fff2d4 52%, #e6cfa0 66%, #b08f58); background-size: 200% 100%; background-position: 70% 0; color: var(--ik-noir); }
+.ik-ficha__hint { text-align: center; }
+
+@media (max-width: 700px) {
+  .ik-ficha { width: 100vw; max-height: 94dvh; margin: auto 0 0; border-radius: 28px 28px 0 0; border-width: 1px 0 0; }
+  .ik-ficha__asa { display: grid; place-items: center; position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: 34px; touch-action: none; cursor: grab; }
+  .ik-ficha__asa span { width: 42px; height: 5px; border-radius: 3px; background: rgba(248, 230, 210, 0.35); }
+  .ik-ficha__x { top: 22px; right: 16px; }
+  .ik-ficha__cabeza { padding-top: 46px; }
+  .ik-ficha__ventana { width: min(62%, 260px); }
+  .ik-ficha .ik-ficha__img { aspect-ratio: auto; max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ik-btn--oro { transition: none; }
+}
+
+/* ------------------------------------------------ días en el florero (cuidados) */
+.ik-vida { max-width: 720px; padding: clamp(22px, 4vw, 40px) clamp(20px, 4vw, 40px) clamp(20px, 3vw, 32px); border-radius: 18px; background: rgba(20, 0, 8, 0.45); }
+.ik-vida h3 { margin: 0; font: 400 clamp(28px, 4vw, 40px)/1.05 var(--rs-serif); }
+.ik-vida__eje { display: flex; justify-content: space-between; margin: 22px 0 6px 104px; font-size: 12px; color: var(--rs-cream-soft); font-variant-numeric: tabular-nums; }
+.ik-vida__flores { list-style: none; margin: 0; padding: 0; }
+.ik-vida__flores button {
+  appearance: none; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 52px;
+  padding: 18px 0 6px; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit;
+}
+.ik-vida__flores button:focus-visible { outline: 1px solid var(--ik-champ); outline-offset: 2px; border-radius: 6px; }
+.ik-vida__nombre { font-size: 15.5px; color: var(--rs-cream-soft); transition: color 0.2s ease; }
+.ik-vida__flores button[aria-pressed='true'] .ik-vida__nombre { color: var(--rs-cream); }
+.ik-vida__pista { position: relative; height: 13px; border-radius: 7px; background: repeating-linear-gradient(90deg, rgba(230, 207, 160, 0.16) 0 1px, transparent 1px calc(100% / 14)); }
+.ik-vida__rango {
+  position: absolute; top: 0; bottom: 0; border-radius: 7px; transform-origin: left;
+  background: linear-gradient(100deg, #8e7145, #e6cfa0 40%, #fff2d4 55%, #d9bd86 75%, #8e7145);
+  transition: transform 0.9s cubic-bezier(0.23, 1, 0.32, 1), filter 0.25s ease;
+}
+.ik-vida:not(.is-visto) .ik-vida__rango { transform: scaleX(0); }
+.ik-vida__flores button[aria-pressed='false'] .ik-vida__rango { filter: saturate(0.55) brightness(0.72); }
+.ik-vida__dias { position: absolute; bottom: calc(100% + 6px); font-size: 12px; color: var(--ik-champ); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ik-vida__consejo { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--ik-line); min-height: 8em; }
+.ik-vida__titulo { margin: 0 0 12px; color: var(--rs-cream-soft); }
+.ik-vida__titulo strong { color: var(--rs-cream); font-weight: 500; }
+.ik-vida__consejo ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.ik-vida__consejo li { position: relative; padding-left: 22px; line-height: 1.6; color: var(--rs-cream-soft); text-wrap: pretty; }
+.ik-vida__consejo li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 10px; height: 1px; background: var(--ik-champ); }
+@media (max-width: 420px) {
+  .ik-vida__eje { margin-left: 92px; }
+  .ik-vida__flores button { grid-template-columns: 80px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ik-vida:not(.is-visto) .ik-vida__rango { transform: none; }
+  .ik-vida__rango { transition: none; }
+}
