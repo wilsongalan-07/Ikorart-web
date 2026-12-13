@@ -198,6 +198,8 @@ Description=Ikorart: reiniciar el bot cuando cambia su código
 [Path]
 PathChanged=$APP/bot/ikorart-bot.mjs
 PathChanged=$APP/bot/respuestas.mjs
+PathChanged=$APP/bot/consultas.mjs
+PathChanged=$APP/bot/voz.mjs
 PathChanged=$APP/bot/whatsapp/whatsapp.mjs
 PathChanged=$APP/bot/instagram/instagram.py
 Unit=ikorart-bot-reinicio.service
