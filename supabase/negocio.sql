@@ -494,6 +494,13 @@ on conflict (codigo) do nothing;
 -- la rosa llega en paquetes de 24 a 13 $ (solo si aún no se le puso paquete ni precio)
 update public.insumos set por_paquete = 24, costo_paquete = 13
 where grupo = 'Rosa' and por_paquete = 1 and costo_paquete = 0;
+-- precios de la hoja de costos (solo si aún no tienen precio de paquete)
+update public.insumos set por_paquete = 10, costo_paquete = 8
+where grupo = 'Girasol' and por_paquete = 1 and costo_paquete = 0;
+update public.insumos set por_paquete = 10, costo_paquete = 9
+where grupo = 'Gerbera' and por_paquete = 1 and costo_paquete = 0;
+update public.insumos set por_paquete = 5, costo_paquete = 16
+where grupo = 'Lirio' and por_paquete = 1 and costo_paquete = 0;
 
 insert into public.recetas (ramo_id, grupo, cantidad)
 select v.ramo, v.grupo, v.n from (values
