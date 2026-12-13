@@ -160,6 +160,8 @@ server:
   access-control: 0.0.0.0/0 refuse
   access-control: 127.0.0.0/8 allow
   access-control: $DNS_IP/32 allow
+  # el túnel SSH llega redirigido desde el propio servidor, con la IP pública como origen
+  access-control: $(ip_publica)/32 allow
   access-control: $RED.0/24 allow
   access-control: $POOL_IKE.0/24 allow
   hide-identity: yes
@@ -264,11 +266,15 @@ dns_estado() {
   dice "Dominios bloqueados: ${nb:-0}"
   dice "Lista actualizada: $(date -r /etc/unbound/ikorart-bloqueo.conf '+%Y-%m-%d %H:%M' 2>/dev/null || echo nunca)"
   dice "Permitidos a mano: ${np:-0}"
-  local a b
+  local a b c
   a="$(dig +short +time=3 +tries=1 @"$DNS_IP" ad-emea.doubleclick.net A 2>/dev/null | head -1)"
   b="$(dig +short +time=5 +tries=1 @"$DNS_IP" ikorart.com A 2>/dev/null | tail -1)"
   dice "Prueba publicidad (ad-emea.doubleclick.net): ${a:-bloqueado ✓}"
   dice "Prueba normal (ikorart.com): ${b:-sin respuesta ✗}"
+  if getent group "$GRUPO" >/dev/null; then
+    c="$(runuser -u nobody -g "$GRUPO" -- dig +short +time=5 +tries=1 @8.8.8.8 ikorart.com A 2>/dev/null | tail -1)"
+    dice "Prueba túnel SSH (como HTTP Injector): ${c:-sin respuesta ✗}"
+  fi
 }
 
 dominio_valido() { [[ "$1" =~ ^[a-z0-9_-]+(\.[a-z0-9_-]+)+$ ]] || { echo "Dominio no válido «$1» (ej. ejemplo.com, sin https:// ni rutas)." >&2; exit 1; }; }
