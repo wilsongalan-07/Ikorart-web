@@ -5,7 +5,7 @@ Entra a la cuenta de Instagram del negocio con usuario y contraseña (una sola v
 guarda, solo la sesión) y revisa los mensajes directos. No usa la API de Meta: es una conexión NO oficial
 (librería instagrapi) y Instagram puede pedir verificaciones o limitar cuentas que actúen como robots, así
 que este conector va muy despacio a propósito:
-  · Responde dentro del horario del panel. Fuera de él solo revisa la bandeja cada 1-2 min, sin marcar
+  · Responde dentro del horario del panel. Fuera de él solo revisa la bandeja cada 15-22 s (igual que en horario), sin marcar
     nada como visto, para dar UNA bienvenida (con el enlace de la web) a quien escribe por primera vez,
     igual que WhatsApp; lo demás queda guardado en el panel sin responder.
   · Revisa la bandeja cada 15 a 22 s (al azar), solo los chats sin leer y las solicitudes de mensaje,
@@ -376,7 +376,7 @@ def servicio():
             if fuera:  # fuera de horario: solo la bienvenida a quien escribe por primera vez, revisando más despacio
                 conector.revisar_fuera()
                 texto, conectado = f"Fuera de horario: solo da la bienvenida. Última revisión: {time.strftime('%H:%M')}.", True
-                proxima_vuelta = time.time() + random.uniform(60, 120)
+                proxima_vuelta = time.time() + random.uniform(*C["revisar"])
                 continue
             conector.revisar()
             fallos = 0
