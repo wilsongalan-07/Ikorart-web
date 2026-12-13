@@ -137,14 +137,34 @@ bash /opt/ikorart/scripts/vpn-vps.sh agregar iphone        # perfil WireGuard (Q
 bash /opt/ikorart/scripts/vpn-vps.sh qr ipad | lista | quitar iphone
 bash /opt/ikorart/scripts/vpn-vps.sh ssh-solo-vpn          # root (tu clave) solo entra con la VPN activa
 bash /opt/ikorart/scripts/vpn-vps.sh ssh-abierto           # deshace lo anterior
+bash /opt/ikorart/scripts/vpn-vps.sh dns                   # estado del DNS sin publicidad (con prueba)
+bash /opt/ikorart/scripts/vpn-vps.sh dns-lista             # actualiza ya la lista de bloqueo
+bash /opt/ikorart/scripts/vpn-vps.sh permitir ejemplo.com  # deja pasar un dominio que la lista bloquea
+bash /opt/ikorart/scripts/vpn-vps.sh quitar-permiso ejemplo.com
 ```
+
+### DNS sin publicidad y sin bloqueos de la operadora
+
+Con la VPN activa (IKEv2, WireGuard o HTTP Injector) el DNS es el del propio VPS, `10.53.53.53` (unbound):
+- **Bloquea publicidad, rastreadores y malware** con la lista **Hagezi Pro** (~230 mil dominios, pocos
+  falsos positivos). Se actualiza sola cada domingo; si la descarga falla o viene rara, se queda la anterior.
+- **Sin bloqueos de la operadora:** las páginas se piden **cifradas (DNS sobre TLS)** a Quad9 y Cloudflare
+  desde el VPS, y todo el tráfico sale por el VPS, así que CANTV, Movistar o Digitel no ven ni filtran qué
+  páginas abres.
+- Aunque un teléfono tenga otro DNS puesto (8.8.8.8, 1.1.1.1…), el puerto 53 se redirige a este. Los perfiles
+  WireGuard viejos siguen sirviendo sin reescanear. En HTTP Injector pon DNS `10.53.53.53`.
+- Para que el bloqueo funcione en el navegador, desactiva su «DNS seguro» propio (Chrome: Configuración →
+  Privacidad → Usar DNS seguro → apagado) y en Android deja «DNS privado» en automático o desactivado.
+- Si algo legítimo deja de abrir (un enlace de un anuncio, por ejemplo): `vpn-vps.sh permitir DOMINIO`.
+- No guarda registro de lo que se consulta. Usa unos 110 MB de memoria. Solo responde a la VPN: el DNS del
+  propio servidor (web, bot, Docker) no cambia.
 
 Seguridad:
 - Las cuentas de túnel SSH no tienen terminal ni carpeta. El firewall no las deja llegar a servicios
   internos (base de datos, Studio, Docker); solo salen a internet. fail2ban bloquea a quien prueba
   contraseñas.
 - Root sigue entrando solo con tu clave de Termius. El puerto 22 queda abierto porque lo usa HTTP Injector.
-- Puertos: 22/tcp, 500 y 4500/udp (IKEv2), 51820/udp (WireGuard). Las reglas de salida a internet las
+- Puertos: 22/tcp, 500 y 4500/udp (IKEv2), 51820/udp (WireGuard). El DNS (53) no se abre a internet. Las reglas de salida a internet las
   pone el servicio `ikorart-vpn-red`.
 - Contraseñas en `/etc/ikorart/vpn-usuarios` y `/etc/swanctl/conf.d/ikorart-usuarios.conf`; claves
   WireGuard en `/etc/wireguard`. Todo es solo de root; no se copia en el chat ni en el repo.

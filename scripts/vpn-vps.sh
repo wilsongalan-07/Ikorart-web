@@ -6,6 +6,8 @@
 #   · HTTP Injector y apps de túnel SSH: IP, puerto 22, usuario y contraseña. Es una cuenta solo de
 #     túnel: no abre terminal ni puede ver la base de datos ni los servicios internos del servidor.
 #   · WireGuard (app): perfil por código QR.
+# Con las tres, el DNS es el del propio VPS (10.53.53.53): bloquea publicidad, rastreadores y malware, y
+# pregunta cifrado (DNS sobre TLS) a Quad9 y Cloudflare, así que la operadora no ve ni filtra las páginas.
 # El mismo usuario y contraseña sirve para IKEv2 y para el túnel SSH, en varios equipos a la vez.
 #
 # Uso (como root):
@@ -20,6 +22,10 @@
 #   bash vpn-vps.sh lista                  perfiles WireGuard
 #   bash vpn-vps.sh ssh-solo-vpn           root (tu clave de Termius) solo entra con la VPN activa
 #   bash vpn-vps.sh ssh-abierto            deshace lo anterior
+#   bash vpn-vps.sh dns                    estado del DNS con bloqueo de publicidad (y prueba)
+#   bash vpn-vps.sh dns-lista              actualiza ya la lista de bloqueo (se actualiza sola cada semana)
+#   bash vpn-vps.sh permitir DOMINIO       deja pasar un dominio que la lista bloquea (ej. un enlace que no abre)
+#   bash vpn-vps.sh quitar-permiso DOMINIO lo vuelve a bloquear
 #
 # Las contraseñas solo se muestran en tu pantalla al crearlas. Se guardan en archivos que solo lee root;
 # nada va al repo ni a los registros.
@@ -35,7 +41,10 @@ GRUPO=ikorart-tunel                      # cuentas SSH solo de túnel
 POOL_IKE=10.77.77                        # IKEv2: 10.77.77.0/24
 WG=/etc/wireguard; CONF=$WG/wg0.conf; CLIENTES=$WG/clientes
 RED=10.66.66; PUERTO=51820               # WireGuard: 10.66.66.0/24, el servidor es 10.66.66.1
-DNS="1.1.1.1, 9.9.9.9"
+DNS_IP=10.53.53.53                       # DNS propio con bloqueo de publicidad (unbound)
+DNS="$DNS_IP"
+DNS_LISTA_URL=https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt
+DNS_PERMITIDOS=/etc/ikorart/dns-permitidos   # un dominio por línea que nunca se bloquea
 SSHD_D=${SSHD_D:-/etc/ssh/sshd_config.d}
 
 dice() { printf '   %s\n' "$*"; }
@@ -62,7 +71,16 @@ dev=$dev
 pon()   { t=\$1; shift; c=\$1; shift; iptables -w -t "\$t" -C "\$c" "\$@" 2>/dev/null || iptables -w -t "\$t" -I "\$c" 1 "\$@"; }
 quita() { t=\$1; shift; c=\$1; shift; while iptables -w -t "\$t" -D "\$c" "\$@" 2>/dev/null; do :; done; }
 if [ "\${1:-poner}" = quitar ]; then f=quita; else f=pon; fi
+# el DNS de la VPN vive en una dirección fija del propio servidor
+ip link show ikdns >/dev/null 2>&1 || ip link add ikdns type dummy
+ip addr replace $DNS_IP/32 dev ikdns
+ip link set ikdns up
 for r in $POOL_IKE.0/24 $RED.0/24; do
+  # todo el DNS normal (puerto 53) de los dispositivos va al DNS con bloqueo, aunque tengan otro puesto
+  \$f nat PREROUTING -s \$r -p udp --dport 53 -j DNAT --to-destination $DNS_IP
+  \$f nat PREROUTING -s \$r -p tcp --dport 53 -j DNAT --to-destination $DNS_IP
+  \$f filter INPUT -s \$r -d $DNS_IP -p udp --dport 53 -j ACCEPT
+  \$f filter INPUT -s \$r -d $DNS_IP -p tcp --dport 53 -j ACCEPT
   # solo hacia internet: nada hacia las redes internas de Docker (base de datos)
   \$f nat POSTROUTING -s \$r -o \$dev -j MASQUERADE
   \$f filter FORWARD -s \$r -o \$dev -j ACCEPT
@@ -75,6 +93,8 @@ for d in 127.0.0.0/8 172.16.0.0/12 10.0.0.0/8 192.168.0.0/16 169.254.0.0/16; do
 done
 \$f filter OUTPUT -d 127.0.0.53 -p udp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
 \$f filter OUTPUT -d 127.0.0.53 -p tcp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
+\$f filter OUTPUT -d $DNS_IP -p udp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
+\$f filter OUTPUT -d $DNS_IP -p tcp --dport 53 -m owner --gid-owner $GRUPO -j ACCEPT
 exit 0
 SH
   chmod 700 /usr/local/sbin/ikorart-vpn-red
@@ -99,6 +119,151 @@ UNIT
   systemctl enable ikorart-vpn-red >/dev/null 2>&1
   /usr/local/sbin/ikorart-vpn-red poner
   dice "Salida a internet por $(ip_publica) ($dev)."
+}
+
+# ====================================================================== DNS con bloqueo de publicidad
+dns_filtro() {
+  paso "DNS de la VPN: sin publicidad y sin bloqueos de la operadora"
+  if ! command -v unbound >/dev/null || ! command -v dig >/dev/null; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unbound dnsutils ca-certificates curl >/dev/null
+  fi
+  # unbound es solo para la VPN: el DNS del propio servidor (Docker, web, bot) no se toca
+  systemctl disable --now unbound-resolvconf.service >/dev/null 2>&1 || true
+  [ -f /etc/default/unbound ] && sed -i 's/^RESOLVCONF=.*/RESOLVCONF=false/' /etc/default/unbound
+  mkdir -p /etc/ikorart; touch "$DNS_PERMITIDOS"; chmod 644 "$DNS_PERMITIDOS"
+  [ -f /etc/unbound/ikorart-bloqueo.conf ] || : > /etc/unbound/ikorart-bloqueo.conf
+  [ -f /etc/unbound/ikorart-permitidos.conf ] || : > /etc/unbound/ikorart-permitidos.conf
+  chmod 644 /etc/unbound/ikorart-bloqueo.conf /etc/unbound/ikorart-permitidos.conf
+  cat > /etc/unbound/unbound.conf.d/ikorart-vpn.conf <<CONF
+# Ikorart (escrito por vpn-vps.sh): DNS de la VPN. Bloquea publicidad, rastreadores y malware
+# (lista Hagezi Pro, se actualiza cada semana) y resuelve cifrado (DNS sobre TLS) con Quad9 y Cloudflare.
+server:
+  interface: $DNS_IP
+  port: 53
+  ip-freebind: yes
+  do-ip6: no
+  access-control: 0.0.0.0/0 refuse
+  access-control: 127.0.0.0/8 allow
+  access-control: $DNS_IP/32 allow
+  access-control: $RED.0/24 allow
+  access-control: $POOL_IKE.0/24 allow
+  hide-identity: yes
+  hide-version: yes
+  qname-minimisation: yes
+  prefetch: yes
+  num-threads: 1
+  msg-cache-size: 32m
+  rrset-cache-size: 64m
+  verbosity: 0
+  log-queries: no
+  tls-cert-bundle: /etc/ssl/certs/ca-certificates.crt
+  include: /etc/unbound/ikorart-permitidos.conf
+  include: /etc/unbound/ikorart-bloqueo.conf
+
+forward-zone:
+  name: "."
+  forward-tls-upstream: yes
+  forward-addr: 9.9.9.9@853#dns.quad9.net
+  forward-addr: 149.112.112.112@853#dns.quad9.net
+  forward-addr: 1.1.1.2@853#security.cloudflare-dns.com
+  forward-addr: 1.0.0.2@853#security.cloudflare-dns.com
+CONF
+  mkdir -p /etc/systemd/system/unbound.service.d
+  printf '[Unit]\nAfter=ikorart-vpn-red.service\nWants=ikorart-vpn-red.service\n' > /etc/systemd/system/unbound.service.d/ikorart.conf
+
+  # actualizador de la lista (descarga, revisa y solo entonces cambia; si algo falla queda la anterior)
+  cat > /usr/local/sbin/ikorart-dns-lista <<SH
+#!/bin/sh
+# Ikorart (escrito por vpn-vps.sh): lista de bloqueo del DNS de la VPN
+set -eu
+t=\$(mktemp -d); trap 'rm -rf "\$t"' EXIT
+curl -fsSL --max-time 180 --retry 3 "$DNS_LISTA_URL" -o "\$t/lista.txt"
+# solo nombres de dominio limpios; nada que pueda colarse en la configuración
+tr 'A-Z' 'a-z' < "\$t/lista.txt" | tr -d '\r' | grep -E '^[a-z0-9_-]+(\.[a-z0-9_-]+)+\$' | sort -u > "\$t/dominios.txt" || true
+grep -E '^[a-z0-9_-]+(\.[a-z0-9_-]+)+\$' "$DNS_PERMITIDOS" 2>/dev/null | sort -u > "\$t/permitidos.txt" || true
+n=\$(wc -l < "\$t/dominios.txt")
+[ "\$n" -ge 50000 ] || { echo "La lista descargada parece incompleta (\$n dominios); se deja la anterior." >&2; exit 1; }
+grep -vxFf "\$t/permitidos.txt" "\$t/dominios.txt" | awk '{printf "local-zone: \"%s.\" always_nxdomain\n", \$0}' > "\$t/bloqueo.conf" || true
+awk '{printf "local-zone: \"%s.\" transparent\n", \$0}' "\$t/permitidos.txt" > "\$t/permitidos.conf"
+cp /etc/unbound/ikorart-bloqueo.conf "\$t/antes.conf" 2>/dev/null || : > "\$t/antes.conf"
+cp /etc/unbound/ikorart-permitidos.conf "\$t/antes-p.conf" 2>/dev/null || : > "\$t/antes-p.conf"
+install -m 644 "\$t/bloqueo.conf" /etc/unbound/ikorart-bloqueo.conf
+install -m 644 "\$t/permitidos.conf" /etc/unbound/ikorart-permitidos.conf
+if ! unbound-checkconf >/dev/null 2>&1; then
+  install -m 644 "\$t/antes.conf" /etc/unbound/ikorart-bloqueo.conf
+  install -m 644 "\$t/antes-p.conf" /etc/unbound/ikorart-permitidos.conf
+  echo "La lista nueva no pasó la revisión; se deja la anterior." >&2; exit 1
+fi
+systemctl restart unbound
+echo "Lista de bloqueo: \$n dominios."
+SH
+  chmod 755 /usr/local/sbin/ikorart-dns-lista
+  cat > /etc/systemd/system/ikorart-dns-lista.service <<'UNIT'
+[Unit]
+Description=Ikorart: actualiza la lista de bloqueo del DNS de la VPN
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ikorart-dns-lista
+UNIT
+  cat > /etc/systemd/system/ikorart-dns-lista.timer <<'UNIT'
+[Unit]
+Description=Ikorart: lista de bloqueo del DNS cada semana
+
+[Timer]
+OnCalendar=Sun 04:20
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now ikorart-dns-lista.timer >/dev/null 2>&1
+  # llave raíz de DNSSEC (unbound-anchor devuelve 1 cuando la acaba de crear: no es error)
+  if [ ! -s /var/lib/unbound/root.key ]; then
+    install -d -o unbound -g unbound /var/lib/unbound
+    if [ -s /usr/share/dns/root.key ]; then cp /usr/share/dns/root.key /var/lib/unbound/root.key
+    else unbound-anchor -a /var/lib/unbound/root.key >/dev/null 2>&1 || true; fi
+    chown unbound:unbound /var/lib/unbound/root.key 2>/dev/null || true
+  fi
+  unbound-checkconf >/dev/null
+  systemctl enable unbound >/dev/null 2>&1 || true
+  systemctl restart unbound
+  if [ ! -s /etc/unbound/ikorart-bloqueo.conf ]; then
+    /usr/local/sbin/ikorart-dns-lista | sed 's/^/   /' || dice "No se pudo bajar la lista ahora; se intenta sola cada semana (o: bash $0 dns-lista)."
+  fi
+  # los perfiles WireGuard ya creados pasan a usar este DNS (y aunque no se reescaneen, el puerto 53 se redirige)
+  local c; for c in "$CLIENTES"/*.conf; do [ -e "$c" ] && sed -i "s/^DNS = .*/DNS = $DNS/" "$c"; done
+  dice "DNS activo en $DNS_IP para todos los que usan la VPN."
+}
+
+dns_estado() {
+  echo "== DNS de la VPN ($DNS_IP)"
+  systemctl is-active --quiet unbound && dice "Servicio: activo" || dice "Servicio: APAGADO (instálalo con: bash $0)"
+  dice "Dominios bloqueados: $(grep -c always_nxdomain /etc/unbound/ikorart-bloqueo.conf 2>/dev/null || echo 0)"
+  dice "Lista actualizada: $(date -r /etc/unbound/ikorart-bloqueo.conf '+%Y-%m-%d %H:%M' 2>/dev/null || echo nunca)"
+  dice "Permitidos a mano: $(grep -c . "$DNS_PERMITIDOS" 2>/dev/null || echo 0)"
+  local a b
+  a="$(dig +short +time=3 +tries=1 @"$DNS_IP" doubleclick.net A 2>/dev/null | head -1)"
+  b="$(dig +short +time=5 +tries=1 @"$DNS_IP" ikorart.com A 2>/dev/null | tail -1)"
+  dice "Prueba publicidad (doubleclick.net): ${a:-bloqueado ✓}"
+  dice "Prueba normal (ikorart.com): ${b:-sin respuesta ✗}"
+}
+
+dominio_valido() { [[ "$1" =~ ^[a-z0-9_-]+(\.[a-z0-9_-]+)+$ ]] || { echo "Dominio no válido «$1» (ej. ejemplo.com, sin https:// ni rutas)." >&2; exit 1; }; }
+permitir() {
+  local d="${1,,}"; d="${d#http*://}"; d="${d%%/*}"; dominio_valido "$d"
+  touch "$DNS_PERMITIDOS"; grep -qx "$d" "$DNS_PERMITIDOS" || echo "$d" >> "$DNS_PERMITIDOS"
+  /usr/local/sbin/ikorart-dns-lista >/dev/null && dice "«$d» ya no se bloquea."
+}
+quitar_permiso() {
+  local d="${1,,}"; dominio_valido "$d"
+  { grep -vx "$d" "$DNS_PERMITIDOS" || true; } > "$DNS_PERMITIDOS.tmp"; mv "$DNS_PERMITIDOS.tmp" "$DNS_PERMITIDOS"; chmod 644 "$DNS_PERMITIDOS"
+  /usr/local/sbin/ikorart-dns-lista >/dev/null && dice "«$d» vuelve a bloquearse si está en la lista."
 }
 
 # ====================================================================== IKEv2: la VPN de Ajustes
@@ -272,7 +437,9 @@ datos() {
         Tipo: IKEv2/IPSec MSCHAPv2 · Servidor: $DOMINIO · Identificador IPSec: $DOMINIO
         Certificado de CA: «Usar certificados del sistema» (o «No verificar») · Dominio del servidor: $DOMINIO
    ── HTTP Injector (SSH): Host $(ip_publica) · Puerto 22 · tu usuario y contraseña
-   ── Con la VPN activa, tu IP en internet es $(ip_publica).
+   ── HTTP Injector: en DNS personalizado pon $DNS_IP (sin publicidad).
+   ── Con la VPN activa, tu IP en internet es $(ip_publica) y el DNS es $DNS_IP: sin publicidad
+      y sin los bloqueos de páginas de la operadora. Si un enlace no abre: bash $0 permitir DOMINIO
 TXT
 }
 
@@ -416,7 +583,7 @@ ssh_abierto() {
   dice "Root vuelve a entrar desde cualquier sitio (con tu clave, como antes)."
 }
 
-instalar() { red; ikev2; tunel_ssh; instalar_wg; }
+instalar() { red; dns_filtro; ikev2; tunel_ssh; instalar_wg; dns_estado; }
 
 orden="${1:-}"
 case "$orden" in
@@ -439,5 +606,9 @@ case "$orden" in
   lista)           lista ;;
   ssh-solo-vpn)    ssh_solo_vpn ;;
   ssh-abierto)     ssh_abierto ;;
+  dns)             dns_estado ;;
+  dns-lista)       /usr/local/sbin/ikorart-dns-lista ;;
+  permitir)        [ -n "${2:-}" ] || { echo "Falta el dominio: bash $0 permitir ejemplo.com" >&2; exit 2; }; permitir "$2" ;;
+  quitar-permiso)  [ -n "${2:-}" ] || { echo "Falta el dominio." >&2; exit 2; }; quitar_permiso "$2" ;;
   *) echo "Orden desconocida: $orden. Las opciones están al principio de $0" >&2; exit 2 ;;
 esac
