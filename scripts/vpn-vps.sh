@@ -86,6 +86,13 @@ for r in $POOL_IKE.0/24 $RED.0/24; do
   \$f filter FORWARD -s \$r -o \$dev -j ACCEPT
   \$f filter FORWARD -d \$r -i \$dev -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
   \$f mangle FORWARD -s \$r -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1360
+  # DNS cifrado por fuera (DoT, y DoH a los DNS públicos conocidos): se corta para que el equipo use el de la VPN
+  \$f filter FORWARD -s \$r -p tcp --dport 853 -j REJECT --reject-with tcp-reset
+  \$f filter FORWARD -s \$r -p udp --dport 853 -j REJECT
+  for d in 8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1 1.1.1.2 1.0.0.2 1.1.1.3 1.0.0.3 9.9.9.9 149.112.112.112 9.9.9.11 149.112.112.11 208.67.222.222 208.67.220.220 94.140.14.14 94.140.15.15 76.76.2.0 76.76.10.0 185.228.168.9 185.228.169.9; do
+    \$f filter FORWARD -s \$r -d \$d -p tcp --dport 443 -j REJECT --reject-with tcp-reset
+    \$f filter FORWARD -s \$r -d \$d -p udp --dport 443 -j REJECT
+  done
 done
 # cuentas de túnel SSH: sin acceso a servicios internos (base de datos, panel, Docker), salvo el DNS del sistema
 for d in 127.0.0.0/8 172.16.0.0/12 10.0.0.0/8 192.168.0.0/16 169.254.0.0/16; do

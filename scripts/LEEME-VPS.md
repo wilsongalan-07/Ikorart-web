@@ -152,7 +152,8 @@ Con la VPN activa (IKEv2, WireGuard o HTTP Injector) el DNS es el del propio VPS
   desde el VPS, y todo el tráfico sale por el VPS, así que CANTV, Movistar o Digitel no ven ni filtran qué
   páginas abres.
 - Aunque un teléfono tenga otro DNS puesto (8.8.8.8, 1.1.1.1…), el puerto 53 se redirige a este. Los perfiles
-  WireGuard viejos siguen sirviendo sin reescanear. En HTTP Injector pon DNS `10.53.53.53`.
+  WireGuard viejos siguen sirviendo sin reescanear. El DNS cifrado «por fuera» (DoT en el 853 y DoH a Google,
+  Cloudflare, Quad9, OpenDNS, AdGuard…) se corta dentro de la VPN, así el equipo vuelve solo al DNS de la VPN. En HTTP Injector pon DNS `10.53.53.53`.
 - Para que el bloqueo funcione en el navegador, desactiva su «DNS seguro» propio (Chrome: Configuración →
   Privacidad → Usar DNS seguro → apagado) y en Android deja «DNS privado» en automático o desactivado.
 - Si algo legítimo deja de abrir (un enlace de un anuncio, por ejemplo): `vpn-vps.sh permitir DOMINIO`.
