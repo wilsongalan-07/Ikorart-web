@@ -41,10 +41,13 @@ const PERIODOS = [
 // «cotízame un ramo de 24 rosas…», «cotiza el granate», «¿cuánto cuesta hacer 12 rosas con 5 papeles?»
 const PIDE_COTIZAR = /\b([cv]otiz\w*|presupuest\w*|cuanto (me )?(cuesta|costaria|sale|saldria) (hacer|armar|montar)|costo de (hacer|armar)|cuanto (nos )?cuesta el ramo|costo del? (ramo|granate|\w+ ramo))\b/
 
+// «sugiéreme un ramo de 40 gerberas», «40 rosas, recomiéndame el follaje y el papel»
+const PIDE_SUGERIR = /\b(sugi?er\w*|recom[ie]+nd\w*|complet(a|alo|amelo|ar)|que (mas )?le (pongo|meto|agrego|pondrias)|cuant[oa]s? (follaje|papel|rusco|lazo)\w*)\b/
+
 export function entender(texto, { ramos = [] } = {}) {
   if (/^\s*\?+\s*$/.test(String(texto))) return { tipo: 'ayuda', periodo: null, texto: '?' }
   const tc = sinAcentos(texto).replace(/[¿?¡!;:]+/g, ' ').replace(/\s+/g, ' ').trim()   // con comas: «1,5 papeles»
-  if (tc && tc.length <= 600 && PIDE_COTIZAR.test(tc)) return { tipo: 'cotizar', periodo: null, texto: tc }
+  if (tc && tc.length <= 600 && (PIDE_COTIZAR.test(tc) || PIDE_SUGERIR.test(tc) && /\b\d+ \w/.test(tc))) return { tipo: 'cotizar', periodo: null, texto: tc }
   const t = sinAcentos(texto).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (!t || t.length > 140) return null
   if (/#[a-z0-9]{4,8}\b/.test(t)) return null                       // trae un código: es una orden de pedido
@@ -163,6 +166,7 @@ function ayuda() {
     '*Cotizar con los costos del panel*',
     '🧾 *cotiza 24 rosas rojas, 5 papeles coreanos y 15 varas de rusco* — costo de cada cosa, total y precio sugerido',
     '🧾 *cotiza el granate* · _cotiza el marquesa + 1 caja_ · _… y lo vendo en 60$_ → te dice cuánto te queda',
+    '✨ *sugiéreme un ramo de 40 rosas* — pone el follaje, el papel y el lazo como en el catálogo y te da un precio recomendado',
     '',
     '🧮 *¿cuánto es 25$?* · _20$ + 3$_ · _2 x 15$_ · _1000 bs en $_ → bolívares a la tasa del día + Pago Móvil',
     '📝 *mándame la comanda* — la planilla para reenviarle a un cliente',
@@ -725,6 +729,67 @@ export function leerCotizacion(texto, insumos, ramosCat = [], recetas = []) {
   return { lineas, venta, base, noEntendi }
 }
 
+/* ---- sugerir follaje, papel y lazo según los ramos del catálogo ---- */
+const RELLENO_FLOR = /follaje|gypso|eucalipt|pinopio|statis|green ball|estrellas/
+export function rolDe(i) {
+  const g = sinAcentos(i.grupo)
+  if (i.tipo === 'articulo') return /papel/.test(g) ? 'papel' : /lazo/.test(g) ? 'lazo' : 'otro'
+  return RELLENO_FLOR.test(g) ? 'follaje' : 'flor'
+}
+const principalDe = (grupo, insumos) => insumos.filter((x) => sinAcentos(x.grupo) === sinAcentos(grupo)).sort((a, b) => Number(b.principal) - Number(a.principal))[0]
+
+/** Con las flores que pidieron, busca los ramos del catálogo de esa flor más parecidos en tamaño y calcula
+ *  cuánto follaje, papel y lazo llevaría (entre dos ramos: proporcional; más grande que todos: crece más lento,
+ *  porque el papel envuelve y no se multiplica con las flores). Solo agrega lo que no dijeron. */
+export function sugerirRamo(lineas, insumos, ramosCat = [], recetas = []) {
+  const flores = lineas.filter((l) => rolDe(l.i) === 'flor')
+  const N = flores.reduce((a, l) => a + l.n, 0)
+  if (!N) return null
+  const cuenta = {}
+  for (const l of flores) cuenta[sinAcentos(l.i.grupo)] = (cuenta[sinAcentos(l.i.grupo)] || 0) + l.n
+  const grupo = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0][0]
+  const refs = ramosCat.map((r) => {
+    const rs = recetas.filter((x) => x.ramo_id === r.id)
+    const fl = rs.filter((x) => !x.insumo)
+    const x = fl.reduce((a, y) => a + Number(y.cantidad), 0)
+    const suya = fl.filter((y) => sinAcentos(y.grupo) === grupo).reduce((a, y) => a + Number(y.cantidad), 0)
+    let costo = 0
+    for (const y of rs) {
+      const i = y.insumo ? insumos.find((z) => z.codigo === y.insumo) : principalDe(y.grupo, insumos)
+      costo += Number(y.cantidad) * Number(i?.costo || 0)
+    }
+    return { r, rs, x, parte: x ? suya / x : 0, costo, precio: Number(r.precio || 0) }
+  }).filter((o) => o.x > 0 && o.rs.some((y) => y.insumo))
+  let mismos = refs.filter((o) => o.parte >= 0.5), deOtra = false
+  if (!mismos.length) mismos = refs.filter((o) => o.parte > 0)
+  if (!mismos.length) { mismos = refs.filter((o) => o.rs.some((y) => !y.insumo && sinAcentos(y.grupo) === 'rosa')); deOtra = true }
+  if (!mismos.length) return null
+  mismos.sort((a, b) => a.x - b.x || a.precio - b.precio)
+  const abajo = [...mismos].reverse().find((o) => o.x <= N), arriba = mismos.find((o) => o.x >= N)
+  const cerca = !abajo ? arriba : !arriba ? abajo : Math.abs(Math.log(N / abajo.x)) <= Math.abs(Math.log(arriba.x / N)) ? abajo : arriba
+  const otro = abajo && arriba && abajo !== arriba && abajo.x !== arriba.x ? (cerca === abajo ? arriba : abajo) : null
+  const cant = (o, cod) => o.rs.filter((y) => y.insumo === cod).reduce((a, y) => a + Number(y.cantidad), 0)
+  const yaDijo = new Set(lineas.map((l) => rolDe(l.i)))
+  const nuevas = []
+  for (const cod of [...new Set(cerca.rs.filter((y) => y.insumo).map((y) => y.insumo))]) {
+    const i = insumos.find((z) => z.codigo === cod)
+    if (!i) continue
+    const rol = rolDe(i)
+    if (rol === 'flor' || rol === 'otro' || yaDijo.has(rol)) continue
+    const q1 = cant(cerca, cod)
+    let q
+    if (otro && cant(otro, cod) > 0) q = q1 + (cant(otro, cod) - q1) * (N - cerca.x) / (otro.x - cerca.x)
+    else if (rol === 'lazo') q = q1
+    else if (N > cerca.x) q = q1 * (N / cerca.x) ** (rol === 'papel' ? 0.5 : 0.8)
+    else q = q1 * N / cerca.x
+    q = rol === 'papel' ? Math.max(1, Math.ceil(q * 2) / 2) : Math.max(1, rol === 'lazo' ? Math.round(q) : Math.ceil(q))
+    nuevas.push({ i, n: q, origen: 'sugerido' })
+  }
+  const margen = cerca.precio > 0 && cerca.costo > 0 ? (cerca.precio - cerca.costo) / cerca.precio : null
+  return { lineas: nuevas, N, grupo, cerca, otro, deOtra, margen }
+}
+const COLORES_PAPEL = /\bpapel(?:es)?(?: coreanos?)? (crema|blanco|negro|rosado|rosa|rojo|dorado|plateado|kraft|beige|nude|lila|morado|azul|celeste|verde|amarillo|fucsia|vino|marron|gris|transparente|perla|palo de rosa)\b/
+
 async function cotizar(c, { db, web }) {
   const [insumos, recetas, w] = await Promise.all([
     db('inventario?select=*&activo=eq.true&limit=1000'),
@@ -733,6 +798,12 @@ async function cotizar(c, { db, web }) {
   ])
   const ins = (insumos || []).map((i) => ({ ...i, costo: Number(i.costo || 0), por_paquete: Number(i.por_paquete || 1), costo_paquete: Number(i.costo_paquete ?? i.costo ?? 0) }))
   const { lineas, venta, base, noEntendi } = leerCotizacion(c.texto, ins, w.ramos || [], recetas || [])
+  // si solo dijeron las flores (o pidieron sugerencia), completa con follaje, papel y lazo como los del catálogo
+  const soloFlores = /\bsolo (las )?flores\b|\bsin (papel|follaje|lazo|sugerencia)/.test(c.texto)
+  const sug = !base && !soloFlores && lineas.length && (PIDE_SUGERIR.test(c.texto) || lineas.every((l) => rolDe(l.i) === 'flor'))
+    ? sugerirRamo(lineas, ins, w.ramos || [], recetas || []) : null
+  if (sug) lineas.push(...sug.lineas)
+  const colorPapel = c.texto.match(COLORES_PAPEL)?.[1]
   if (!lineas.length) {
     return junto([
       '🧾 *Para cotizar, dime qué lleva el ramo:*',
@@ -745,13 +816,18 @@ async function cotizar(c, { db, web }) {
   const sinPrecio = lineas.filter((l) => !l.i.costo)
   const nombre = (l) => {
     const u = (l.i.unidad || 'unidad').trim()
-    return u !== 'unidad' ? `${ent(l.n)} ${u}${l.n === 1 ? '' : 's'} de ${l.i.nombre.toLowerCase()}` : `${ent(l.n)} × ${l.i.nombre.toLowerCase()}`
+    const nom = l.i.nombre.toLowerCase() + (colorPapel && rolDe(l.i) === 'papel' ? ` ${colorPapel}` : '')
+    return u !== 'unidad' ? `${ent(l.n)} ${u}${l.n === 1 ? '' : 's'} de ${nom}` : `${ent(l.n)} × ${nom}`
   }
   const sugerido = (m) => Math.ceil(costo / (1 - m))
   const precioVenta = venta ?? (base ? Number(base.precio) : null)
   const gan = precioVenta != null ? precioVenta - costo : null
   const flores = lineas.filter((l) => l.i.tipo !== 'articulo'), arts = lineas.filter((l) => l.i.tipo === 'articulo')
-  const linea = (l) => `• ${nombre(l)} _(${usd4(l.i.costo)} c/u)_ = *${usd(l.n * l.i.costo)}*${l.i.costo ? '' : ' ⚠️ _sin precio_'}`
+  const linea = (l) => `${l.origen === 'sugerido' ? '✨' : '•'} ${nombre(l)} _(${usd4(l.i.costo)} c/u)_ = *${usd(l.n * l.i.costo)}*${l.i.costo ? '' : ' ⚠️ _sin precio_'}${l.origen === 'sugerido' ? ' _sugerido_' : ''}`
+  const pct = (m) => `${(m * 100).toLocaleString('es-VE', { maximumFractionDigits: 0 })} %`
+  const recomendado = sug && sug.margen > 0 && sug.margen < 1 && costo > 0 ? Math.ceil(costo / (1 - sug.margen) / 5) * 5 : null
+  const nomRef = (o) => `${o.r.nombre} (${ent(o.x)} flores)`
+  const pidio = PIDE_SUGERIR.test(c.texto)
   return junto([
     `*🧾 Cotización${base ? ` · ${base.nombre}` : ''}*`,
     base && lineas.some((l) => l.origen === 'extra') ? `_Receta del ${base.nombre} + lo que agregaste_` : null,
@@ -761,11 +837,15 @@ async function cotizar(c, { db, web }) {
     arts.length ? '*🎀 Artículos*' : null,
     ...arts.map(linea),
     '',
+    sug && sug.lineas.length ? `✨ _Sugerido con ${sug.otro ? `el ${nomRef(sug.cerca)} y el ${nomRef(sug.otro)}` : `el ${nomRef(sug.cerca)}`} del catálogo${sug.deOtra ? ' (no hay ramos de esa flor: tomé los de rosas)' : ''}. Para cambiarlo, escríbelo tú: «… con 20 varas de rusco»${pidio ? '' : '; sin sugerencia: «solo flores»'}._` : null,
+    '',
     `💸 *Cuesta hacerlo: ${usd(costo)}*`,
     precioVenta != null ? `🏷️ ${venta != null ? 'Lo vendes en' : 'Precio del catálogo'}: *${usd(precioVenta)}*` : null,
     gan != null ? `${gan >= 0 ? '💰' : '🔻'} *Te queda: ${usd(gan)}*${precioVenta > 0 ? ` _(margen ${(gan / precioVenta * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })} %)_` : ''}` : null,
     '',
-    costo > 0 ? '*Precio sugerido*' : null,
+    recomendado ? `⭐ *Precio recomendado: ${usd(recomendado)}* _(te queda ${usd(recomendado - costo)}, mismo margen que el ${sug.cerca.r.nombre}: ${pct(sug.margen)})_` : null,
+    recomendado ? '' : null,
+    costo > 0 ? (recomendado ? '*Otros márgenes*' : '*Precio sugerido*') : null,
     costo > 0 ? `▫️ ganar 50 % → *${usd(sugerido(0.5))}*` : null,
     costo > 0 ? `▫️ ganar 60 % → *${usd(sugerido(0.6))}*` : null,
     costo > 0 ? `▫️ ganar 70 % → *${usd(sugerido(0.7))}*` : null,
