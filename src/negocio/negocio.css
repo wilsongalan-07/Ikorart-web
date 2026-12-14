@@ -303,7 +303,8 @@
 .ng-cuentas__v .pn-link { padding: 4px 0; font-size: 11.5px; }
 .ng-cuentas__t { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 0; padding-top: 14px; border-top: 1px solid var(--ik-line); color: var(--rs-cream-soft); font-size: 13px; }
 .ng-cuentas__t strong { color: var(--ik-champ); font: 400 28px/1 var(--rs-serif); font-variant-numeric: tabular-nums; }
-.ng-inicial { display: flex; align-items: center; gap: 10px; }
+.ng-inicial { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; }
+.ng-inicial label { flex-basis: 100%; text-align: right; }
 .ng-inicial input { width: 130px; min-height: 36px; padding: 0 8px; border: 1px solid var(--ik-line-2); border-radius: 8px; background: transparent; color: var(--rs-cream); font: 400 14px/1 var(--rs-sans); color-scheme: dark; }
 
 /* ---------------------------------------------------------------- tamaños */

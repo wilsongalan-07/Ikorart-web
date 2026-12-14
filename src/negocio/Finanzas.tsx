@@ -260,10 +260,14 @@ function Cuentas({ cuentas, pedidos, gastos, aportes, tasa, pedir, listo }: { cu
   const totalUsd = filas.reduce((a, f) => a + (f.c.moneda === 'Bs' ? (tasa ? f.saldo / tasa : 0) : f.saldo), 0)
   const fmt = (c: Cuenta, n: number) => (c.moneda === 'Bs' ? bs(n) : usd(n))
 
-  const guardarInicial = async (c: Cuenta) => {
-    await guardar(pedir, 'cuentas', { saldo_inicial: Number(valor) || 0 }, `codigo=eq.${c.codigo}`)
+  // se escribe lo que hay HOY en la cuenta; el saldo inicial se calcula para que cuadre con lo que entró y salió
+  const ajustar = async (c: Cuenta, entra: number, sale: number) => {
+    const real = Number(String(valor).replace(',', '.'))
+    if (!Number.isFinite(real)) return
+    const inicial = Math.round((real - entra + sale) * 100) / 100
+    await guardar(pedir, 'cuentas', { saldo_inicial: inicial }, `codigo=eq.${c.codigo}`)
     setEditando(null)
-    await listo(`${c.nombre}: saldo inicial guardado`)
+    await listo(`${c.nombre}: saldo ajustado a ${fmt(c, real)}`)
   }
 
   return (
@@ -280,12 +284,14 @@ function Cuentas({ cuentas, pedidos, gastos, aportes, tasa, pedir, listo }: { cu
               <span className={saldo < 0 ? 'ng-malo' : ''}>{fmt(c, saldo)}</span>
               {c.moneda === 'Bs' && tasa ? <span className="ng-sub">≈ {usd(saldo / tasa)}</span> : null}
               {editando === c.codigo ? (
-                <form className="ng-inicial" onSubmit={(e) => { e.preventDefault(); guardarInicial(c) }}>
-                  <input type="number" inputMode="decimal" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} aria-label={`Saldo inicial de ${c.nombre}`} autoFocus />
+                <form className="ng-inicial" onSubmit={(e) => { e.preventDefault(); ajustar(c, entra, sale) }}>
+                  <label className="ng-sub" htmlFor={`aj-${c.codigo}`}>¿Cuánto hay hoy{c.moneda === 'Bs' ? ' en Bs' : ''}?</label>
+                  <input id={`aj-${c.codigo}`} type="number" inputMode="decimal" step="0.01" min="0" value={valor} onChange={(e) => setValor(e.target.value)} autoFocus />
                   <button className="pn-link">Guardar</button>
+                  <button type="button" className="pn-link" onClick={() => setEditando(null)}>Cancelar</button>
                 </form>
               ) : (
-                <button type="button" className="pn-link" onClick={() => { setEditando(c.codigo); setValor(String(c.saldo_inicial)) }}>Saldo inicial: {fmt(c, c.saldo_inicial)}</button>
+                <button type="button" className="pn-link" onClick={() => { setEditando(c.codigo); setValor(String(Math.round(saldo * 100) / 100)) }}>Ajustar saldo</button>
               )}
             </div>
           </li>
