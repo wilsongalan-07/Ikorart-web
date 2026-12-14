@@ -160,7 +160,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
       <section className="pn-marco pn-card">
         <h2>Gastos del periodo</h2>
         {!b.todos.length ? <p className="pn-vacio">Sin gastos anotados entre el {fechaLarga(d)} y el {fechaLarga(h)}.</p> : (
-          <div className="ng-tabla ng-tabla--suave">
+          <div className="ng-tabla ng-tabla--suave ng-tabla-gastos">
             <table>
               <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Cuenta</th><th className="ng-num">Monto</th><th /></tr></thead>
               <tbody>
