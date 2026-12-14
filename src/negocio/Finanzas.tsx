@@ -30,12 +30,15 @@ function rango(p: Periodo, desde: string, hasta: string): [string, string] {
 /** Lo que entró y salió en un rango de días (incluidos). */
 function balance(pedidos: Pedido[], gastos: Gasto[], d: string, h: string) {
   const ventas = pedidos.filter((p) => COBRADO.includes(p.estado) && p.pagado_el && diaDe(p.pagado_el) >= d && diaDe(p.pagado_el) <= h)
-  const gs = gastos.filter((g) => g.fecha >= d && g.fecha <= h)
+  const todos = gastos.filter((g) => g.fecha >= d && g.fecha <= h)
+  // lo pagado con el capital de los socios no sale de las ventas: se muestra aparte y no resta a la ganancia
+  const gs = todos.filter((g) => g.cuenta !== 'capital')
+  const conCapital = todos.filter((g) => g.cuenta === 'capital').reduce((a, g) => a + g.monto, 0)
   const motorizados = ventas.reduce((a, p) => a + p.delivery_pagado, 0)
   const ingresos = ventas.reduce((a, p) => a + p.total, 0)
   const egresos = gs.reduce((a, g) => a + g.monto, 0) + motorizados
   const ganancia = ingresos - egresos
-  return { ventas, gastos: gs, motorizados, ingresos, egresos, ganancia, margen: ingresos ? ganancia / ingresos : 0 }
+  return { ventas, gastos: gs, todos, conCapital, motorizados, ingresos, egresos, ganancia, margen: ingresos ? ganancia / ingresos : 0 }
 }
 const resultado = (ingresos: number, ganancia: number) => {
   if (!ingresos && !ganancia) return { t: 'Sin movimiento', c: '' }
@@ -53,7 +56,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
   const [d, h] = rango(periodo, desde, hasta)
   const b = useMemo(() => balance(pedidos, gastos, d, h), [pedidos, gastos, d, h])
   const res = resultado(b.ingresos, b.ganancia)
-  const conCapital = b.gastos.filter((g) => g.cuenta === 'capital').reduce((a, g) => a + g.monto, 0)
+  const conCapital = b.conCapital
   const { tasa } = useTasa()
 
   const flores = useMemo(() => movimientos.filter((m) => (m.motivo === 'venta' || m.motivo === 'devolucion') && diaDe(m.fecha) >= d && diaDe(m.fecha) <= h)
@@ -97,7 +100,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
   const csv = () => descargarCSV(`finanzas-${d}-a-${h}`, [['fecha', 'Fecha'], ['tipo', 'Tipo'], ['detalle', 'Detalle'], ['cuenta', 'Cuenta'], ['monto', 'Monto $'], ['monto_bs', 'Monto Bs']], [
     ...b.ventas.map((p) => ({ fecha: fechaLarga(diaDe(p.pagado_el!)), tipo: 'Venta', detalle: `#${p.codigo} ${p.ramo_nombre || p.extras} · ${p.cliente_nombre}`, cuenta: nombreMetodo(p.metodo), monto: p.total.toFixed(2), monto_bs: p.monto_bs ?? '' })),
     ...b.ventas.filter((p) => p.delivery_pagado).map((p) => ({ fecha: fechaLarga(diaDe(p.pagado_el!)), tipo: 'Gasto', detalle: `Motorizado #${p.codigo}`, cuenta: '', monto: (-p.delivery_pagado).toFixed(2), monto_bs: '' })),
-    ...b.gastos.map((g) => ({ fecha: fechaLarga(g.fecha), tipo: 'Gasto', detalle: `${g.categoria}: ${g.descripcion}`, cuenta: nombreCuenta(g.cuenta), monto: (-g.monto).toFixed(2), monto_bs: g.monto_bs ?? '' })),
+    ...b.todos.map((g) => ({ fecha: fechaLarga(g.fecha), tipo: g.cuenta === 'capital' ? 'Gasto con capital' : 'Gasto', detalle: `${g.categoria}: ${g.descripcion}`, cuenta: nombreCuenta(g.cuenta), monto: (-g.monto).toFixed(2), monto_bs: g.monto_bs ?? '' })),
   ])
 
   return (
@@ -123,7 +126,7 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
         <Cifra k="Vendido" v={usd(b.ingresos)} nota={`${b.ventas.length} ${b.ventas.length === 1 ? 'pedido cobrado' : 'pedidos cobrados'}`} />
         <Cifra k="Gastado" v={usd(b.egresos)} nota={[
           b.motorizados ? `incluye ${usd(b.motorizados)} de motorizados` : `${b.gastos.length} gastos`,
-          conCapital ? `${usd(conCapital)} pagados con capital` : '',
+          conCapital ? `aparte, ${usd(conCapital)} pagados con capital (no restan)` : '',
         ].filter(Boolean).join(' · ')} />
         <Cifra k="Ganancia" v={<span className={b.ganancia < 0 ? 'ng-malo' : ''}>{usd(b.ganancia)}</span>} nota={<span className={`ng-res ${res.c}`}>{res.t}</span>} />
         <Cifra k="Margen" v={b.ingresos ? pct(b.margen) : '—'} nota={flores ? `Flores usadas: ${usd(flores)} a costo` : 'de cada dólar vendido'} />
@@ -156,23 +159,26 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
 
       <section className="pn-marco pn-card">
         <h2>Gastos del periodo</h2>
-        {!b.gastos.length ? <p className="pn-vacio">Sin gastos anotados entre el {fechaLarga(d)} y el {fechaLarga(h)}.</p> : (
+        {!b.todos.length ? <p className="pn-vacio">Sin gastos anotados entre el {fechaLarga(d)} y el {fechaLarga(h)}.</p> : (
           <div className="ng-tabla ng-tabla--suave">
             <table>
               <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Cuenta</th><th className="ng-num">Monto</th><th /></tr></thead>
               <tbody>
-                {b.gastos.map((g) => (
+                {b.todos.map((g) => (
                   <tr key={g.id}>
                     <td className="ng-mono">{fechaLarga(g.fecha)}</td>
                     <td>{g.categoria}</td>
                     <td>{g.descripcion}{g.proveedor && <span className="ng-sub">{g.proveedor}</span>}</td>
-                    <td>{nombreCuenta(g.cuenta)}</td>
+                    <td><CuentaGasto g={g} pedir={pedir} listo={async (t) => { await recargar(); avisar(t) }} /></td>
                     <td className="ng-num ng-mono">{usd(g.monto)}{g.monto_bs ? <span className="ng-sub">{bs(g.monto_bs)}</span> : null}</td>
                     <td><BorrarGasto g={g} pedir={pedir} listo={async () => { await recargar(); avisar('Gasto borrado') }} /></td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={4}>{b.gastos.length} gastos</td><td className="ng-num ng-mono">{usd(b.gastos.reduce((a, g) => a + g.monto, 0))}</td><td /></tr></tfoot>
+              <tfoot>
+                <tr><td colSpan={4}>{b.gastos.length} gastos del negocio</td><td className="ng-num ng-mono">{usd(b.gastos.reduce((a, g) => a + g.monto, 0))}</td><td /></tr>
+                {conCapital ? <tr><td colSpan={4}>Pagado con capital (no resta a la ganancia)</td><td className="ng-num ng-mono">{usd(conCapital)}</td><td /></tr> : null}
+              </tfoot>
             </table>
           </div>
         )}
@@ -205,6 +211,22 @@ export function Finanzas({ pedir, datos, recargar, avisar }: Comun) {
 
       <CopiaDrive pedir={pedir} />
     </>
+  )
+}
+
+/** La cuenta de un gasto se puede corregir (p. ej. si se anotó en efectivo y salió del capital). */
+function CuentaGasto({ g, pedir, listo }: { g: Gasto; pedir: Comun['pedir']; listo: (t: string) => Promise<void> }) {
+  const [guardando, setGuardando] = useState(false)
+  return (
+    <select className="ng-cuenta-gasto" aria-label="Cuenta del gasto" value={g.cuenta} disabled={guardando}
+      onChange={async (e) => {
+        setGuardando(true)
+        try { await guardar(pedir, 'gastos', { cuenta: e.target.value }, `id=eq.${g.id}`); await listo(`Gasto pasado a ${nombreCuenta(e.target.value)}`) }
+        catch (err) { await listo(`No se pudo cambiar la cuenta: ${err instanceof Error ? err.message : err}`) }
+        finally { setGuardando(false) }
+      }}>
+      {CUENTAS_GASTO.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+    </select>
   )
 }
 

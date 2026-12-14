@@ -317,7 +317,7 @@ async function finanzas(c, { db, tasa }) {
   const [d, h, nombre] = rango(c.periodo || 'mes')
   const [vs, gs, movs, cuentas, todosCobrados, todosGastos, t, aportes] = await Promise.all([
     cobradosEntre(db, d, h),
-    todo(db, `gastos?select=categoria,monto&and=(fecha.gte.${d},fecha.lte.${h})`),
+    todo(db, `gastos?select=categoria,monto,cuenta&and=(fecha.gte.${d},fecha.lte.${h})`),
     todo(db, `movimientos?select=cantidad,costo_unit&motivo=in.(venta,devolucion)&and=(fecha.gte.${enc(inicio(d))},fecha.lt.${enc(fin(h))})`),
     db('cuentas?select=codigo,nombre,moneda,saldo_inicial,orden&order=orden'),
     todo(db, `pedidos?select=metodo,total,monto_bs,tasa&estado=in.(${COBRADO.join(',')})&metodo=neq.`),
@@ -327,12 +327,14 @@ async function finanzas(c, { db, tasa }) {
   ])
   const ingresos = vs.reduce((a, p) => a + Number(p.total), 0)
   const motorizados = vs.reduce((a, p) => a + Number(p.delivery_pagado || 0), 0)
-  const gastos = gs.reduce((a, g) => a + Number(g.monto), 0)
+  // lo pagado con el capital de los socios no sale de las ventas: no resta a la ganancia (igual que el panel)
+  const conCapital = gs.filter((g) => g.cuenta === 'capital').reduce((a, g) => a + Number(g.monto), 0)
+  const gastos = gs.filter((g) => g.cuenta !== 'capital').reduce((a, g) => a + Number(g.monto), 0)
   const egresos = gastos + motorizados
   const ganancia = ingresos - egresos
   const flores = movs.reduce((a, m) => a - Number(m.cantidad) * Number(m.costo_unit || 0), 0)
   const porCat = new Map()
-  for (const g of gs) porCat.set(g.categoria, (porCat.get(g.categoria) || 0) + Number(g.monto))
+  for (const g of gs) if (g.cuenta !== 'capital') porCat.set(g.categoria, (porCat.get(g.categoria) || 0) + Number(g.monto))
   if (motorizados) porCat.set('Motorizados', motorizados)
   const maxC = Math.max(0, ...porCat.values())
   const tv = Number(t?.valor) || null
@@ -352,6 +354,7 @@ async function finanzas(c, { db, tasa }) {
     '',
     `💵 Vendido: *${usd(ingresos)}* _(${vs.length} ${vs.length === 1 ? 'pedido' : 'pedidos'})_`,
     `💸 Gastos: *${usd(egresos)}*${motorizados ? ` _(incluye ${usd(motorizados)} de motorizados)_` : ''}`,
+    conCapital ? `🏛️ Pagado con capital: ${usd(conCapital)} _(aparte, no resta)_` : null,
     `✨ ${resultado}: *${usd(ganancia)}*${ingresos ? ` · margen ${pct(ganancia / ingresos)}` : ''}`,
     flores ? `🌹 Flores usadas: ${usd(flores)} _(a costo)_` : null,
     '',

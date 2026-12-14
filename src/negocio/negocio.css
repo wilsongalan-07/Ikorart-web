@@ -344,3 +344,7 @@
 .ng-pasos-d summary:hover { color: var(--rs-cream); }
 .ng-pasos-d[open] summary { margin-bottom: 8px; }
 .ng-pasos-d .ng-entrada__acc { margin-top: 14px; }
+
+/* cuenta de un gasto, editable en la tabla */
+.ng-cuenta-gasto { font: inherit; font-size: .92em; color: inherit; background: transparent; border: 1px solid var(--ik-line); border-radius: 8px; padding: 4px 6px; max-width: 100%; }
+.ng-cuenta-gasto:disabled { opacity: .5; }
